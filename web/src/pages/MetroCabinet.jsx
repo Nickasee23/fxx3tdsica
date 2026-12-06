@@ -10,6 +10,8 @@ import { EVENING_RULE } from '../lib/pay-core.js';
 import { computeMonth, fmtRub, rub, classOn, PAY_DEFAULTS } from '../lib/payroll.js';
 import { FeedbackButton } from '../lib/feedback.jsx';
 import { quarterBalance, serviceAt, fmtYM } from '../lib/pay-extra.js';
+import { absenceCuts, applyCut, periodsOf, quarterKey } from '../lib/absence-norm.js';
+import { AbsenceNormNote, AbsenceEditor } from '../lib/absence.jsx';
 
 const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 const h1 = (x) => (x == null ? '—' : (Math.round(x * 10) / 10).toLocaleString('ru-RU'));
@@ -66,7 +68,10 @@ export function CabinetPage() {
   const qym = year === 'all' || year === today.slice(0, 4) ? today.slice(0, 7) : `${year}-12`;
   const qi = Math.floor((+qym.slice(5) - 1) / 3), qMonths = [0, 1, 2].map((k) => `${qym.slice(0, 4)}-${String(qi * 3 + k + 1).padStart(2, '0')}`);
   const qNorm = C && C.quarters && String(C.year || calY) === qym.slice(0, 4) ? C.quarters?.[qi] : null;
-  const QB = quarterBalance(qNorm, qMonths.map((ym) => { const m = stats.per.find((x) => x.ym === ym) || {}; const mi = +ym.slice(5) - 1; const last = new Date(Date.UTC(+ym.slice(0, 4), mi + 1, 0)).toISOString().slice(0, 10); return { ym, norm: qNorm ? C.months[mi]?.norm ?? null : null, fact: m.tabel || 0, plan: m.plan || 0, complete: last < today }; }));
+  const cuts = absenceCuts(d.data.entries || [], C || {});
+  const qCut = cuts.byQuarter[quarterKey(qym)]?.hours || 0;
+  const qNormFinal = qNorm != null ? applyCut(qNorm, qCut).final : null;
+  const QB = quarterBalance(qNormFinal, qMonths.map((ym) => { const m = stats.per.find((x) => x.ym === ym) || {}; const mi = +ym.slice(5) - 1; const last = new Date(Date.UTC(+ym.slice(0, 4), mi + 1, 0)).toISOString().slice(0, 10); const off = qNorm ? C.months[mi]?.norm ?? null : null; const cut = cuts.byMonth[ym]?.hours || 0; return { ym, norm: off != null ? applyCut(off, cut).final : null, fact: m.tabel || 0, plan: m.plan || 0, complete: last < today, official: off, cut }; }));
   const maxH = Math.max(1, ...stats.per.map((x) => x.tabel + x.plan));
   const range = d.data.range;
   const save = async () => { setBusy(true); try { await api(`/api/metro/work/pay/profile${uid ? '?user_id=' + uid : ''}`, { method: 'PUT', body: P }); toast('Сохранено'); d.reload?.(); } catch (e) { toast(e.message, 'error'); } finally { setBusy(false); } };
@@ -97,10 +102,13 @@ export function CabinetPage() {
       <Card>
         <h3 style="margin-top:0">Баланс часов за квартал · {qi + 1}-й кв. {qym.slice(0, 4)}</h3>
         {QB.status !== 'ok' ? <p><Badge tone="orange">Норма уточняется</Badge> Отработано {h1(QB.fact)} ч, запланировано {h1(QB.plan)} ч.</p> : <>
-          <div class="kpis"><div><b>{QB.norm}</b><span>норма квартала, ч</span></div><div><b>{h1(QB.fact)}</b><span>отработано на сегодня</span></div><div><b>{h1(QB.remaining)}</b><span>остаток до нормы</span></div>{QB.over > 0 && <div><b>{h1(QB.over)}</b><span>превышение</span></div>}<div><b>{h1(QB.plan)}</b><span>по будущему графику</span></div><div><b>{h1(QB.forecast)}</b><span>прогноз итога{QB.forecastOver ? ` (+${h1(QB.forecastOver)})` : ''}</span></div></div>
+          <AbsenceNormNote officialMonth={null} officialQuarter={qNorm} monthCut={0} quarterCut={qCut} tabel={null} quarterTabel={QB.fact} periods={periodsOf(cuts.items.filter((x) => quarterKey(x.month) === quarterKey(qym)))} />
+          <div class="kpis"><div><b>{QB.norm}</b><span>норма квартала (с учётом отсутствий), ч</span></div><div><b>{h1(QB.fact)}</b><span>отработано на сегодня</span></div><div><b>{h1(QB.remaining)}</b><span>остаток до нормы</span></div>{QB.over > 0 && <div><b>{h1(QB.over)}</b><span>превышение</span></div>}<div><b>{h1(QB.plan)}</b><span>по будущему графику</span></div><div><b>{h1(QB.forecast)}</b><span>прогноз итога{QB.forecastOver ? ` (+${h1(QB.forecastOver)})` : ''}</span></div></div>
           {QB.planDelta < 0 && <p class="small">Исходная норма оставшихся месяцев {h1(QB.restNorm)} ч — для выхода на {QB.norm} ч можно запланировать на {h1(-QB.planDelta)} ч меньше.</p>}
           <div class="table-scroll"><table class="table small"><thead><tr><th>Месяц</th><th>Норма</th><th>Факт</th><th>План</th><th>Отклонение</th></tr></thead><tbody>{QB.months.map((m) => <tr key={m.ym}><td>{MONTHS[+m.ym.slice(5) - 1]}{!m.complete ? ' (неполный)' : ''}</td><td>{m.norm ?? '—'}</td><td>{h1(m.fact)}</td><td>{h1(m.plan)}</td><td>{m.dev == null ? '—' : (m.dev > 0 ? '+' : '') + h1(m.dev)}</td></tr>)}</tbody></table></div></>}
-        <p class="small muted">Факт — тот же табель, что в зарплате (отпуск, больничный, личный выходной и домашний разрыв часов не дают). Смена учитывается один раз: прошедшие — факт, будущие — план.</p>
+        <p class="small muted">Факт — тот же табель, что в зарплате (отпуск, больничный, личный выходной и домашний разрыв часов не дают). Смена учитывается один раз: прошедшие — факт, будущие — план. Оклад за дни отсутствия не начисляется; оплату по среднему по-прежнему вводят вручную.</p>
+        <h4 style="margin:12px 0 0">Отметить отсутствие</h4>
+        <AbsenceEditor ym={qym} uid={uid} entries={d.data.entries} onSaved={() => d.reload?.()} />
       </Card>
       <Card>
         <h3 style="margin-top:0">Мои данные</h3>

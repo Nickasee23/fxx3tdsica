@@ -9,6 +9,8 @@ import { computePay, codeMatch, VARS, EVENING_RULE } from '../lib/pay-core.js';
 import { holidaySet, withHolidayModes } from '../lib/workcal.js';
 import { FeedbackButton } from '../lib/feedback.jsx';
 import { tx } from '../lib/texts.js';
+import { cutsFor } from '../lib/absence.jsx';
+import { AbsenceNormNote } from '../lib/absence.jsx';
 import { baranki, barankiWord, removedByOp, ordinal, barankaNotes } from '../lib/sheets-core.js';
 import { layoutNotice, layoutsOf } from '../lib/layouts.js';
 
@@ -49,6 +51,7 @@ export function ShiftsPage() {
   const { settings, query, user } = useApp();
   const [ym, setYm] = useState(query.m || ekbToday().slice(0, 7)), [uid, setUid] = useState(null), [pick, setPick] = useState(null), [rowOpen, setRowOpen] = useState(null);
   const { m, tp, tr, totals } = useMonthData(ym, uid);
+  const cal = useAsync(() => api(`/api/metro/work/calendar/${ym.slice(0, 4)}`).catch(() => null), [ym]);
   const users = useAsync(() => (can(user, 'pay.view') ? api('/api/metro/admin/work/pay/users').catch(() => ({ items: [] })) : Promise.resolve({ items: [] })), []);
   if (m.error) return <div class="container"><Header title={tx(settings, 'shifts.title')} back="/metro" /><ErrorBox error={m.error} /></div>;
   if (!m.data || !tp.data || !totals) return <Loading />;
@@ -83,6 +86,7 @@ export function ShiftsPage() {
       <Card>
         <div class="row"><h3 style="margin:0" class="grow">Итог за {monthName(ym)}</h3>{totals.preliminary && <Badge tone="orange">Предварительный</Badge>}</div>
         {totals.preliminary && <p class="small muted">{tx(settings, 'shifts.prelim')}: заполнено {totals.filled} из {totals.days}. Пустая дата отличается от подтверждённого выходного.</p>}
+        {cal.data && (() => { const c = cutsFor(m.data.entries, cal.data, ym); return <AbsenceNormNote officialMonth={cal.data.months?.[Number(ym.slice(5))-1]?.norm} officialQuarter={cal.data.quarters?.[Math.ceil(Number(ym.slice(5))/3)-1]} monthCut={c.month.hours} quarterCut={c.quarterHours} tabel={totals.tabel} periods={c.periods} />; })()}
         <div class="tot-list">{rows.map(([k, t, v, f]) => <div key={k}><button class="tot-row" onClick={() => setRowOpen(rowOpen === k ? null : k)} aria-expanded={rowOpen === k}><span class="grow">{t}</span><b>{v}</b></button>
           {rowOpen === k && <div class="tot-detail">{totals.rows.filter((r) => (f === 'pairs' ? !!r.kindLabel : f === 'tabel' ? true : f === 'gap' ? r.r.gaps.length : f === 'split' ? m.data.code_map && codeMatch(m.data.code_map, entries[r.date]?.data) : f && f !== 'paid' && f !== 'work' ? r.month[f] || (f === 'dayoff' && entries[r.date]?.kind === 'dayoff') : true)).map((r) => <button key={r.date} class="tot-date" onClick={() => setPick(r.date)}><span>{fmtDate(r.date + 'T12:00:00+05:00', { day: 'numeric', month: 'short', weekday: 'short' })} · <b>{r.code}</b>{r.kindLabel && <span class={`badge ${r.pair ? 'badge-blue' : 'badge-gray'}`} style="margin-left:6px">{r.kindLabel}</span>}</span><span class="small muted">{r.r.segs.map((s) => `${clock(s.start)}–${clock(s.end)}`).join(', ')} · в табель {r.tabel.milli != null ? fmtTabel(r.tabel.milli / 1000) : r.tabel.legacy ? 'по прежнему расчёту' : 'предварительно'} · в этом месяце {fmtHM(r.month.work)}{r.month.night ? ` · ночь ${fmtHM(r.month.night)}` : ''}</span></button>)}{!totals.rows.length && <span class="muted small">Нет смен</span>}</div>}
         </div>)}</div>
@@ -121,7 +125,7 @@ function AbsenceBox({ date, entry, entries, uid, onSaved }) {
     <div class="small">{n > 93 ? <span class="warn-text">Не больше 93 дней за раз</span> : <>Дней: <b>{n}</b>{busyD.length ? ` · уже назначены смены: ${busyD.length}` : ''}</>}</div>
     {busyD.length > 0 && <div class="small warn">Смены на этих датах останутся, если не отметить замену:{busyD.map((d) => <label key={d} class="row" style="gap:6px"><input type="checkbox" checked={!!repl[d]} onChange={(e) => setRepl({ ...repl, [d]: e.target.checked })} /> {d.slice(8)}.{d.slice(5, 7)} — {entries[d].data.code} → заменить</label>)}</div>}
     {prevCross && <div class="small warn">Накануне ({addDays(date, -1).slice(8)}.{addDays(date, -1).slice(5, 7)}) смена {prevE.data.code} переходит через полночь на эту дату — проверьте, не пересекается ли она с отсутствием.</div>}
-    {type !== 'dayoff' && <div class="small muted">Рабочих, вечерних и сверхурочных часов отсутствие не даёт.{type === 'unpaid' ? ' Без сохранения зарплаты — без оплаты.' : type === 'vacation' || type === 'sick' || type === 'study' ? ' Фактическую сумму (отпускные, больничный) внесите в «Расчёт зарплаты» → «Прочие начисления»; уже перечисленные отпускные — в «Межрасчётные выплаты».' : ''}</div>}
+    {type !== 'dayoff' && <div class="small muted">Рабочих, вечерних и сверхурочных часов отсутствие не даёт. За каждый будний день из нормы месяца и квартала вычитается 8 часов (в сокращённый предпраздничный — 7); выходные и праздники норму не меняют.{type === 'unpaid' ? ' Без сохранения зарплаты — без оплаты.' : type === 'vacation' || type === 'sick' || type === 'study' ? ' Фактическую сумму (отпускные, больничный) внесите в «Расчёт зарплаты» → «Прочие начисления»; уже перечисленные отпускные — в «Межрасчётные выплаты».' : ''}</div>}
     {res && res.kept.length > 0 && <div class="small muted">Вне показанного месяца оставлены смены: {res.kept.join(', ')}</div>}
     <Btn kind="secondary" disabled={busy || n > 93 || (type === 'other' && !title.trim())} onClick={save}>Сохранить{n > 1 ? ` (${n} дн.)` : ''}</Btn>
   </details>);

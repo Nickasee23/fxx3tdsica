@@ -11,6 +11,9 @@ import { EVENING_RULE, SENIOR_IN_DEFAULT } from '../lib/pay-core.js';
 import { FeedbackButton } from '../lib/feedback.jsx';
 import { variantsFor, DAY_LABEL } from '../lib/shifts-core.js';
 import { extraScenario, extraShiftHours, templateExtra, slipStatus, SLIP_STATUS } from '../lib/pay-extra.js';
+import { applyCut, periodsOf } from '../lib/absence-norm.js';
+import { cutsFor, AbsenceNormNote, AbsenceEditor } from '../lib/absence.jsx';
+const periodsOfSafe = (c) => c?.periods || periodsOf(c?.month?.items || c?.items || []);
 import { FORMULA_VERSION, slipDiff, computeMonth, rub, computeAdvance, fmtRub, quarterOf, hourlyRate, seniorityOn, classOn, PAY_DEFAULTS, SENIORITY_SCALE, MANUAL_KINDS } from '../lib/payroll.js';
 
 const ekbToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Yekaterinburg' }).format(new Date());
@@ -52,8 +55,8 @@ export function PayPage({ extra: extraFocus = false } = {}) {
   // сверхурочные при суммированном учёте: в последнем месяце квартала — табель квартала минус норма квартала (два прошлых месяца догружаются)
   const qEnd = Number(ym.slice(5)) % 3 === 0;
   const qm = quarterOf(ym).months.filter((x) => x !== ym);
-  const q1 = useAsync(() => (qEnd ? api(`/api/metro/work/shifts/month?m=${qm[0]}${q}`) : Promise.resolve(null)), [ym, uid]);
-  const q2 = useAsync(() => (qEnd ? api(`/api/metro/work/shifts/month?m=${qm[1]}${q}`) : Promise.resolve(null)), [ym, uid]);
+  const q1 = useAsync(() => api(`/api/metro/work/shifts/month?m=${qm[0]}${q}`).catch(() => null), [ym, uid]);
+  const q2 = useAsync(() => api(`/api/metro/work/shifts/month?m=${qm[1]}${q}`).catch(() => null), [ym, uid]);
   const err = m.error || p.error;
   if (err) return <div class="container"><Header title="Расчёт зарплаты" back="/metro" /><ErrorBox error={err} /></div>;
   if (!totals || !p.data || snap.loading) return <Loading />;
@@ -67,10 +70,17 @@ export function PayPage({ extra: extraFocus = false } = {}) {
   const mi = Number(ym.slice(5)) - 1;
   const quarterNorm = SNAP ? SNAP.input.quarterNorm : C.quarters ? C.quarters[Math.ceil((mi + 1) / 3) - 1] : null, monthNorm = SNAP ? SNAP.input.monthNorm : C.months ? C.months[mi].norm : null;
   const tariff = SNAP ? SNAP.input.tariff : tariffOn(P, ym);
-  // табель квартала: прошлые месяцы квартала по их записям + текущий
+  const qEntries = [...(m.data.entries || []), ...(q1.data?.entries || []), ...(q2.data?.entries || [])];
+  const cutsLive = cutsFor(qEntries, C, ym);
+  const cuts = SNAP?.absences || cutsLive;
+  const monthCut = SNAP?.norms?.monthNormCut ?? cutsLive.month.hours;
+  const quarterCut = SNAP?.norms?.quarterNormCut ?? cutsLive.quarterHours;
+  const monthFinal = SNAP?.norms?.monthNormFinal ?? applyCut(monthNorm, monthCut).final;
+  const quarterFinal = SNAP?.norms?.quarterNormFinal ?? applyCut(quarterNorm, quarterCut).final;
   const qTab = (r) => (r?.data ? monthTotals(r.data.month, r.data.entries, PAY_OPTS(holidaySet(r.data.calendar, [year - 1, year, year + 1]))).tabel : null);
-  const qTabs = qEnd ? [qTab(q1), qTab(q2)] : [];
-  const otAuto = qEnd && quarterNorm && qTabs.every((x) => x != null) ? (() => { const tot = qTabs[0] + qTabs[1] + totals.tabel; return { hours: Math.max(0, Math.round((tot - quarterNorm) * 1000) / 1000), quarter_tabel: Math.round(tot * 1000) / 1000 }; })() : null;
+  const qTabs = [qTab(q1), qTab(q2)];
+  const quarterTabel = q1.data && q2.data ? (qTabs[0] || 0) + (qTabs[1] || 0) + totals.tabel : null;
+  const otAuto = qEnd && quarterFinal != null && qTabs.every((x) => x != null) ? (() => { const tot = qTabs[0] + qTabs[1] + totals.tabel; return { hours: Math.max(0, Math.round((tot - quarterFinal) * 1000) / 1000), quarter_tabel: Math.round(tot * 1000) / 1000 }; })() : null;
   const ov = { tabel: num(S.h_tabel), night: num(S.h_night), evening: num(S.h_evening), split: num(S.h_split), holiday: num(S.h_holiday) };
   const input = {
     month: ym, tariff, quarterNorm, monthNorm, days: totals.days_list, parts: totals.tabelParts, override: ov, profile: P,
@@ -99,7 +109,7 @@ export function PayPage({ extra: extraFocus = false } = {}) {
     if (!confirm('Закрыть месяц? Расчёт сохранится как снимок и больше не будет пересчитываться при изменении тарифа и формул. Открыть заново можно в любой момент.')) return;
     try {
       const slipNoQ = Object.fromEntries(Object.entries(S).filter(([k]) => !/^q_/.test(k)));
-      await api('/api/metro/work/pay/close' + (uid ? '?user_id=' + uid : ''), { method: 'POST', body: { month: ym, snapshot: { input: { ...input, profile: null }, result: R, slip: slipNoQ, profile: P, norms: { monthNorm, quarterNorm }, formula_version: FORMULA_VERSION } } });
+      await api('/api/metro/work/pay/close' + (uid ? '?user_id=' + uid : ''), { method: 'POST', body: { month: ym, snapshot: { input: { ...input, profile: null }, result: R, slip: slipNoQ, profile: P, norms: { monthNorm, quarterNorm, monthNormCut: monthCut, quarterNormCut: quarterCut, monthNormFinal: monthFinal, quarterNormFinal: quarterFinal }, absences: cutsLive, formula_version: FORMULA_VERSION } } });
       toast('Месяц закрыт, снимок сохранён'); snap.reload();
     } catch (e) { toast(e.message, 'err'); }
   };
@@ -137,6 +147,8 @@ export function PayPage({ extra: extraFocus = false } = {}) {
             <span>Тариф: <b>{fmtRub(tariff)}</b></span><span>Часовая ставка: <b>{R.rate ? R.rate.toLocaleString('ru-RU', { maximumFractionDigits: 6 }) + ' ₽' : '—'}</b> <span class="muted">(тариф × 3 ÷ норма квартала)</span></span>
             <span>Оклад при полной норме месяца: <b>{fmtRub(R.fullSalary)}</b></span>
           </div>
+          <AbsenceNormNote officialMonth={monthNorm} officialQuarter={quarterNorm} monthCut={monthCut} quarterCut={quarterCut} tabel={totals.tabel} quarterTabel={quarterTabel} periods={cuts.periods || periodsOfSafe(cuts)} />
+          {!SNAP && <AbsenceEditor ym={ym} uid={uid} entries={m.data.entries} onSaved={() => { m.reload(); q1.reload?.(); q2.reload?.(); }} />}
           <details class="small"><summary>Нормы по месяцам и источник</summary>
             <div class="table-scroll"><table class="table"><thead><tr>{C.months.map((x) => <th key={x.m}>{MONTHS[x.m - 1].slice(0, 3)}</th>)}</tr></thead><tbody><tr>{C.months.map((x) => <td key={x.m}>{x.norm}</td>)}</tr></tbody></table></div>
             <div>Кварталы: {C.quarters.join(' / ')} · год {C.year_total}. Источник: <a href={C.page} target="_blank" rel="noopener">{C.source}</a>, версия {C.version}, получено {new Date(C.fetched_at).toLocaleString('ru-RU')}.{C.published_check?.checked ? (C.published_check.ok ? ' Совпадает с опубликованными итогами.' : ' Не совпадает с опубликованными итогами!') : ''}</div>
@@ -164,14 +176,14 @@ export function PayPage({ extra: extraFocus = false } = {}) {
 
       {SNAP ? <Card><h3 style="margin-top:0">Часы за месяц (из снимка)</h3><div class="kv small"><span>Табельные: <b>{h3(R.hours?.tabel)}</b></span><span>Ночные: <b>{h3(R.hours?.night)}</b></span><span>Вечерние: <b>{h3(R.hours?.evening)}</b></span><span>Разрывные: <b>{h3(R.hours?.split)}</b></span></div></Card> : <fieldset class="lockset">      <Card>
         <h3 style="margin-top:0">Часы за месяц</h3>
-        {Object.keys(totals.absences || {}).length > 0 && <div class="small">Отсутствия (часов не дают): {Object.values(totals.absences).map((a) => `${a.title} — ${a.n} дн.`).join(' · ')}{totals.absences.unpaid ? ' · без сохранения зарплаты не оплачивается' : ''}</div>}
+        {(cuts.periods || periodsOfSafe(cuts)).length > 0 && <div class="small">Отсутствия (в оклад не входят): {(cuts.periods || periodsOfSafe(cuts)).map((p) => `${p.title} ${p.from}–${p.to}, вычет ${p.hours} ч`).join('; ')}</div>}
         <div class="table-scroll"><table class="table"><thead><tr><th>Категория</th><th>По сменам</th><th>Ручная правка</th></tr></thead><tbody>
           {[['tabel', 'Табельные часы (Ч)'], ['night', 'Ночные 22:00–06:00'], ['evening', 'Вечерние 16:00–22:00'], ['split', 'Разделённое рабочее время'], ['holiday', 'В праздничные дни']].map(([k, t]) => <tr key={k}>
             <td>{t}</td><td>{h3(k === 'tabel' ? totals.tabel : totals.days_list.reduce((s, d) => s + d[k], 0))}</td>
             <td><NumIn value={S['h_' + k]} label={`Ручная правка: ${t}`} ph="—" onInput={(v) => setS('h_' + k, v)} /></td></tr>)}
         </tbody></table></div>
         <p class="small">Разрывные пары (3хх + 1хх на следующий день): <b>{totals.pairs}</b>{totals.pairs ? ' — каждая идёт целиком как одна смена: часы пары — сумма часов двух смен (может быть больше или меньше 12 ч), доплата 30 % за все часы обеих частей' : ''}. «Ночь без ночи» (за ночной нет утренней 1хх): <b>{totals.nightNoNight}</b>. Ночные, вечерние и разрывные часы считаются по всему интервалу смены — с подменами и отдыхами.</p>
-        {qEnd && <p class="small">Сверхурочные за квартал: {otAuto ? <>табель квартала <b>{h3(otAuto.quarter_tabel)}</b> − норма <b>{quarterNorm}</b> = <b>{h3(otAuto.hours)} ч</b> (рассчитано автоматически; часы или суммы из квитка — только для уточнения)</> : 'считаю по табелю квартала…'}</p>}
+        {qEnd && <p class="small">Сверхурочные за квартал: {otAuto ? <>табель квартала <b>{h3(otAuto.quarter_tabel)}</b> − норма с учётом отсутствий <b>{quarterFinal}</b> = <b>{h3(otAuto.hours)} ч</b> (рассчитано автоматически; часы или суммы из квитка — только для уточнения)</> : 'считаю по табелю квартала…'}</p>}
         {(totals.tabelLegacy > 0 || totals.tabelMissing > 0) && <p class="small warn">{totals.tabelLegacy ? `${totals.tabelLegacy} смен(ы) введены до обновления — «По прежнему расчёту» (оплачиваемые часы). ` : ''}{totals.tabelMissing ? `${totals.tabelMissing} смен(ы) без «Часов в табель» — значение предварительное.` : ''}</p>}
         {totals.preliminary && <p class="small muted">Месяц заполнен не полностью ({totals.filled} из {totals.days}) — итог предварительный.</p>}
       </Card></fieldset>}
