@@ -93,6 +93,7 @@ export const REGISTRY_DEFAULTS = [
     ['Метро', 'metro/shifts?tab=import', 'Исходные фото и «баранки»', 'image', 'Фото и баранки', 'perm:metro.edit'],
     ['Метро', 'metro/pay', 'Табель и параметры расчёта', 'cash', 'Табель и расчёт', 'perm:pay.view|metro.edit'],
     ['Метро', 'metro/schedule', 'Расписание: версии, сверка, тип дня', 'train', 'Версии расписания', 'perm:metro.edit'],
+    ['Метро', 'metro/training', 'Обучение: перечень отметок', 'check', 'Совещание, техучёба, упражнения', 'perm:metro.edit'],
     ['Футбол', 'football', 'Матчи, позиции, команды, волонтёры', 'stadium', 'Матчи и команды', 'perm:football.edit|football.assign'],
     ['Футбол', 'football/loyalty', 'Система лояльности', 'trophy', 'Баллы волонтёров', 'perm:football.edit|loyalty.manage'],
     ['Футбол', 'football/handbook', 'База данных тимлидеров', 'users', 'Справочник тимлидеров', 'perm:football.edit|football.handbook'],
@@ -100,3 +101,12 @@ export const REGISTRY_DEFAULTS = [
 ];
 
 export const DEFAULT_BY_ID = Object.fromEntries(REGISTRY_DEFAULTS.map((d, i) => [d.id, { ...d, sort: (i + 1) * 10 }]));
+
+/** Короткий хэш начального списка: меняется при правке кода, чтобы кэш registry:all не ждал bump KV «cv». */
+export function registryCodeOf(list) {
+  const s = JSON.stringify((list || []).map((d) => [d.id, d.title, d.caption, d.icon, d.to, d.gate, d.page, d.owner_only, d.protect, d.sub, d.items]));
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); }
+  return (h >>> 0).toString(36);
+}
+export const REGISTRY_CODE = registryCodeOf(REGISTRY_DEFAULTS);

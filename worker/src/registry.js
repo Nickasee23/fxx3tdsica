@@ -4,7 +4,7 @@ import { Hono } from 'hono';
 import { requireAuth, requirePerm, can } from './auth.js';
 import { cached, jsonEtag } from './cache.js';
 import { mediaHref } from './media.js';
-import { REGISTRY_DEFAULTS, DEFAULT_BY_ID, GROUPS } from './registry-defaults.js';
+import { REGISTRY_DEFAULTS, DEFAULT_BY_ID, GROUPS, REGISTRY_CODE } from './registry-defaults.js';
 import { nowIso, randomToken, J } from './util.js';
 
 const GROUP_IDS = GROUPS.map((g) => g.id);
@@ -52,7 +52,7 @@ export function mergeTile(def, legacy, row) {
 /** Все плитки с правками (без личных фильтров). Картинки — публичными ссылками. */
 export async function loadAll(c, { fresh = false } = {}) {
   const run = fresh ? (_c, _k, fn) => fn() : cached; // для админки — всегда свежие данные (после сохранения не ждать обновления кэша)
-  return run(c, 'registry:all', async () => {
+  return run(c, 'registry:all:' + REGISTRY_CODE, async () => {
     const [rows, legacyRow] = await Promise.all([
       c.env.DB.prepare('SELECT * FROM ui_tiles').all(),
       c.env.DB.prepare("SELECT value FROM settings WHERE key='tiles'").first(),

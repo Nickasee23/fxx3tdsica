@@ -52,6 +52,7 @@ const sched = () => import('./pages/Schedule.jsx');
 const isrch = () => import('./pages/InstrSearch.jsx');
 const amusic = () => import('./pages/AdminMusic.jsx');
 const amw = () => import('./pages/AdminMetroWork.jsx');
+const atrn = () => import('./lib/training.jsx');
 const mt = () => import('./pages/MetroTests.jsx');
 const fbm = () => import('./pages/FootballMore.jsx');
 const sect = () => import('./pages/Sections.jsx');
@@ -78,7 +79,7 @@ const ROUTES = [
   ['/admin', L(core, 'AdminHome')], ['/admin/users', L(core, 'AdminUsers')], ['/admin/password-requests', L(ares, 'AdminPasswordRequests')], ['/admin/roles', L(core, 'AdminRoles')], ['/admin/media', L(core, 'AdminMedia')], ['/admin/design', L(ac, 'AdminDesign')],
   ['/admin/metro', L(am, 'AdminMetro')], ['/admin/metro/doc/:id', L(am, 'AdminDoc')], ['/admin/questions/:section', L(am, 'AdminQuestions')], ['/admin/ai', L(ac, 'AdminAI')], ['/admin/results', L(am, 'AdminResults')],
   ['/admin/topics', L(ac, 'AdminTopics')], ['/admin/metro/repeat', L(arep, 'AdminRepeat')], ['/admin/metro/repeat/:id', L(arep, 'RepeatEditor')],
-  ['/admin/holidays', L(ahol, 'AdminHolidays')], ['/admin/site', L(asite, 'AdminSite')], ['/admin/structure', L(astr, 'AdminStructure')], ['/admin/metro/shifts', L(amw, 'AdminShifts')], ['/admin/metro/pay', L(amw, 'AdminPay')], ['/admin/metro/changes', L(amw, 'AdminChanges')], ['/s/:id', L(nodes, 'NodePage')], ['/holiday-demo', L(ahol, 'HolidayDemoTest')], ['/admin/memo/:id', L(ac, 'MemoEditor')],
+  ['/admin/holidays', L(ahol, 'AdminHolidays')], ['/admin/site', L(asite, 'AdminSite')], ['/admin/structure', L(astr, 'AdminStructure')], ['/admin/metro/shifts', L(amw, 'AdminShifts')], ['/admin/metro/pay', L(amw, 'AdminPay')], ['/admin/metro/training', L(atrn, 'AdminTraining')], ['/admin/metro/changes', L(amw, 'AdminChanges')], ['/s/:id', L(nodes, 'NodePage')], ['/holiday-demo', L(ahol, 'HolidayDemoTest')], ['/admin/memo/:id', L(ac, 'MemoEditor')],
   ['/admin/registry', L(areg, 'AdminRegistry')], ['/admin/settings-all', L(aset, 'AdminSettingsAll')], ['/p/:slug', L(cpage, 'CustomPage')],
   ['/admin/football', L(af, 'AdminFootball')], ['/admin/football/:tab', L(af, 'AdminFootball')],
 ];

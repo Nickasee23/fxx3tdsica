@@ -3,6 +3,7 @@ import { useApp } from '../app.jsx';
 import { api } from '../api.js';
 import { navigate, Card, Empty, Icon, iconTone, callName, fmtDate, useAsync } from '../ui.jsx';
 import { useTiles, openTile } from '../lib/registry.js';
+import { TrainingReminders } from '../lib/training.jsx';
 
 // Главному администратору: заметное напоминание о людях, которые не помнят пароль
 function OwnerResetNotice() {
@@ -100,6 +101,7 @@ export function Home() {
         {user.is_owner && <OwnerResetNotice />}
         {user.must_change_password && <Card class="warn">Вам выдан временный пароль. <a href="#/profile">Смените его в личном кабинете</a>.</Card>}
         <NextAction />
+        <TrainingReminders />
         <Widgets cfg={cfg} where="top" />
         <div class="home-main">
           <div class="home-main-cards">

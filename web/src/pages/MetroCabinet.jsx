@@ -12,6 +12,7 @@ import { FeedbackButton } from '../lib/feedback.jsx';
 import { quarterBalance, serviceAt, fmtYM } from '../lib/pay-extra.js';
 import { absenceCuts, applyCut, periodsOf, quarterKey } from '../lib/absence-norm.js';
 import { AbsenceNormNote, AbsenceEditor } from '../lib/absence.jsx';
+import { CabinetTraining } from '../lib/training.jsx';
 
 const MONTHS = ['янв', 'фев', 'мар', 'апр', 'май', 'июн', 'июл', 'авг', 'сен', 'окт', 'ноя', 'дек'];
 const h1 = (x) => (x == null ? '—' : (Math.round(x * 10) / 10).toLocaleString('ru-RU'));
@@ -110,6 +111,7 @@ export function CabinetPage() {
         <h4 style="margin:12px 0 0">Отметить отсутствие</h4>
         <AbsenceEditor ym={qym} uid={uid} entries={d.data.entries} onSaved={() => d.reload?.()} />
       </Card>
+      <CabinetTraining uid={uid} />
       <Card>
         <h3 style="margin-top:0">Мои данные</h3>
         <div class="kv small"><span>Стаж непрерывный: <b>{fmtYM(sv.continuous)}</b></span><span>Стаж общий: <b>{fmtYM(sv.general)}</b>{sv.generalFromInitial ? '' : <span class="muted"> (= непрерывный, начальное значение не задано)</span>}</span><span>Вычислено на: <b>{end.split('-').reverse().join('.')}</b></span><span>Класс: <b>{cls.cls ? `${cls.cls}-й (${cls.pct} %)` : 'не указан'}{P.cls_date ? ` с ${P.cls_date.split('-').reverse().join('.')}` : ''}</b></span></div>

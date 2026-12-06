@@ -13,6 +13,7 @@ import { WORKCAL_DEFAULT } from '../../web/src/lib/workcal.js';
 import { parseTabel } from '../../web/src/lib/shifts-core.js';
 import { workCalendar } from './normcal.js';
 import { MAX_SENT, OCR_PROMPT, extractJson, cleanOcr, rowsFromText } from '../../web/src/lib/slip-ocr.js';
+import { periodKey, trainingReminders, todayYekat } from '../../web/src/lib/training.js';
 
 const tplOut = (t) => ({ ...t, split_work: t.split_work == null ? (t.category === 'split' ? 1 : 0) : t.split_work, split_work_set: t.split_work != null, days: J(t.days, ['any']), segments: J(t.segments, []), breaks: J(t.breaks, []), extra: J(t.extra, []) });
 const setting = (c, key, def) => cached(c, 'set:' + key, async () => J((await c.env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first())?.value, def));
@@ -303,6 +304,47 @@ metroWork.get('/cabinet', async (c) => {
 const SNAP_MAX = 60000;
 const snapMeta = (r) => ({ version: r.version, status: r.status, formula_version: r.formula_version, closed_at: r.closed_at, reopened_at: r.reopened_at, reopen_note: r.reopen_note, accrued: r.accrued, remainder: r.remainder });
 const SNAP_COLS = "id, version, status, formula_version, closed_at, reopened_at, reopen_note, json_extract(data,'$.result.accrued') accrued, json_extract(data,'$.result.remainder') remainder";
+
+// Отметки обучения (личное, как смены). Перечень — training_items, правит владелец в админке.
+metroWork.get('/training/reminders', async (c) => {
+  const uid = targetUser(c);
+  if (!uid) return c.json({ reminders: [] });
+  const today = todayYekat();
+  const [items, marks] = await Promise.all([
+    c.env.DB.prepare('SELECT id, key, title, period, sort, hidden FROM training_items WHERE hidden=0 ORDER BY sort, id').all(),
+    c.env.DB.prepare('SELECT item_id, period_key, date FROM training_marks WHERE user_id=?').bind(uid).all(),
+  ]);
+  return c.json({ reminders: trainingReminders(items.results, marks.results, today), today });
+});
+metroWork.get('/training', async (c) => {
+  const uid = targetUser(c);
+  if (!uid) return deny(c);
+  const today = todayYekat();
+  const [items, marks] = await Promise.all([
+    c.env.DB.prepare('SELECT id, key, title, period, sort, hidden FROM training_items WHERE hidden=0 ORDER BY sort, id').all(),
+    c.env.DB.prepare('SELECT item_id, period_key, date, updated_at FROM training_marks WHERE user_id=?').bind(uid).all(),
+  ]);
+  return c.json({ today, items: items.results, marks: marks.results, reminders: trainingReminders(items.results, marks.results, today) });
+});
+metroWork.put('/training', async (c) => {
+  const uid = targetUser(c);
+  if (!uid) return deny(c);
+  const b = await c.req.json();
+  const item = await c.env.DB.prepare('SELECT id, period, hidden FROM training_items WHERE id=?').bind(Number(b.item_id)).first();
+  if (!item || item.hidden) return c.json({ error: 'Пункт не найден' }, 404);
+  const day = dateOk(b.date) ? b.date : todayYekat();
+  const pk = periodKey(item.period, day);
+  if (!pk) return c.json({ error: 'Укажите дату' }, 400);
+  if (b.done === false) {
+    await c.env.DB.prepare('DELETE FROM training_marks WHERE user_id=? AND item_id=? AND period_key=?').bind(uid, item.id, pk).run();
+    return c.json({ ok: true });
+  }
+  await c.env.DB.prepare(`INSERT INTO training_marks (user_id, item_id, period_key, date, updated_at) VALUES (?,?,?,?,?)
+    ON CONFLICT(user_id, item_id, period_key) DO UPDATE SET date=excluded.date, updated_at=excluded.updated_at
+    WHERE training_marks.date IS NOT excluded.date`).bind(uid, item.id, pk, day, nowIso()).run();
+  return c.json({ ok: true, period_key: pk, date: day });
+});
+
 metroWork.get('/pay/snapshot', async (c) => {
   const uid = targetUser(c); if (!uid) return deny(c);
   const m = c.req.query('m'); if (!ymOk(m)) return c.json({ error: 'Месяц в формате ГГГГ-ММ' }, 400);
@@ -603,3 +645,32 @@ metroWorkAdmin.put('/changes/:id', editor, async (c) => {
   return c.json({ ok: true });
 });
 metroWorkAdmin.delete('/changes/:id', editor, async (c) => { await c.env.DB.prepare('DELETE FROM doc_changes WHERE id=?').bind(Number(c.req.param('id'))).run(); return c.json({ ok: true }); });
+
+// Перечень отметок обучения (добавить, переименовать, сменить период, скрыть)
+metroWorkAdmin.get('/training', editor, async (c) => c.json({ items: (await c.env.DB.prepare('SELECT * FROM training_items ORDER BY sort, id').all()).results }));
+metroWorkAdmin.post('/training', editor, async (c) => {
+  const b = await c.req.json();
+  const title = String(b.title || '').trim();
+  const period = b.period;
+  if (!title) return c.json({ error: 'Название обязательно' }, 400);
+  if (!['month', 'quarter', 'year'].includes(period)) return c.json({ error: 'Укажите период: месяц, квартал или год' }, 400);
+  const sort = Number(b.sort) || (((await c.env.DB.prepare('SELECT MAX(sort) s FROM training_items').first())?.s || 0) + 10);
+  const base = String(b.key || title.toLowerCase().replace(/[^a-z0-9а-яё]+/gi, '_').replace(/^_|_$/g, '')).slice(0, 40) || 'item';
+  let key = base, n = 2;
+  while (await c.env.DB.prepare('SELECT 1 FROM training_items WHERE key=?').bind(key).first()) key = `${base}_${n++}`;
+  const r = await c.env.DB.prepare('INSERT INTO training_items (key, title, period, sort, hidden, updated_at) VALUES (?,?,?,?,0,?) RETURNING id, key').bind(key, title, period, sort, nowIso()).first();
+  return c.json({ ok: true, id: r.id, key: r.key });
+});
+metroWorkAdmin.put('/training/:id', editor, async (c) => {
+  const id = Number(c.req.param('id')), b = await c.req.json();
+  const cur = await c.env.DB.prepare('SELECT * FROM training_items WHERE id=?').bind(id).first();
+  if (!cur) return c.json({ error: 'Пункт не найден' }, 404);
+  const title = b.title != null ? String(b.title).trim() : cur.title;
+  const period = b.period != null ? b.period : cur.period;
+  if (!title) return c.json({ error: 'Название обязательно' }, 400);
+  if (!['month', 'quarter', 'year'].includes(period)) return c.json({ error: 'Укажите период: месяц, квартал или год' }, 400);
+  const sort = b.sort != null ? Number(b.sort) : cur.sort;
+  const hidden = b.hidden != null ? (b.hidden ? 1 : 0) : cur.hidden;
+  await c.env.DB.prepare('UPDATE training_items SET title=?, period=?, sort=?, hidden=?, updated_at=? WHERE id=? AND (title IS NOT ? OR period IS NOT ? OR sort IS NOT ? OR hidden IS NOT ?)').bind(title, period, sort, hidden, nowIso(), id, title, period, sort, hidden).run();
+  return c.json({ ok: true });
+});
