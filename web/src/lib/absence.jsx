@@ -44,7 +44,7 @@ export function AbsenceEditor({ ym, uid, entries = [], onSaved, disabled }) {
         <Field label="По дату"><input type="date" value={to} min={from} onInput={(e) => setTo(e.target.value)} /></Field>
         <Btn kind="secondary" disabled={busy || (type === 'other' && !title.trim())} onClick={save}>Отметить период</Btn>
       </div>
-      <p class="small muted" style="margin:6px 0 0">За каждый будний день из нормы месяца и квартала вычитается 8 часов (в предпраздничный сокращённый — 7). Выходные и праздники норму не меняют. Оклад и надбавки за эти дни не начисляются; отпуск и больничный по среднему по-прежнему вводятся вручную.</p>
+      <p class="small muted" style="margin:6px 0 0">За каждый будний день из нормы месяца и квартала вычитается 8 часов, в том числе в предпраздничный. Выходные и праздники норму не меняют. Оклад и надбавки за эти дни не начисляются; отпуск и больничный по среднему по-прежнему вводятся вручную.</p>
     </fieldset>
   );
 }

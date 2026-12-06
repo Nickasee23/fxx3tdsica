@@ -25,14 +25,14 @@ describe('вычет из нормы за отсутствие', () => {
     expect(quarterKey('2026-09')).toBe('2026-Q3'); expect(quarterKey('2026-10')).toBe('2026-Q4');
     expect(c.byQuarter['2026-Q3'].hours).toBe(24); expect(c.byQuarter['2026-Q4'].hours).toBe(16);
   });
-  it('праздник внутри периода не вычитается; сокращённый предпраздничный — 7 часов', () => {
-    // 29.04 ср 8 + 30.04 чт 7 + 01.05 пт праздник 0
+  it('праздник внутри периода не вычитается; предпраздничный будний тоже минус 8 часов', () => {
+    // 29.04 ср 8 + 30.04 чт 8 (предпраздничный) + 01.05 пт праздник 0
     const days = ['2026-04-29', '2026-04-30', '2026-05-01'];
     const c = absenceCuts(days.map((d) => e(d, 'study')), cal);
     expect(days.map((d) => dayCutHours(d, cal))).toEqual([
-      { hours: 8, why: 'weekday' }, { hours: 7, why: 'short' }, { hours: 0, why: 'holiday' },
+      { hours: 8, why: 'weekday' }, { hours: 8, why: 'weekday' }, { hours: 0, why: 'holiday' },
     ]);
-    expect(c.hours).toBe(15); expect(c.byMonth['2026-04'].hours).toBe(15); expect(c.byMonth['2026-05'].hours).toBe(0);
+    expect(c.hours).toBe(16); expect(c.byMonth['2026-04'].hours).toBe(16); expect(c.byMonth['2026-05'].hours).toBe(0);
   });
   it('личный выходной по графику норму не уменьшает; итоговая норма не ниже нуля', () => {
     const c = absenceCuts([{ date: '2026-03-09', kind: 'dayoff', data: {} }, e('2026-03-09', 'unpaid')], cal);

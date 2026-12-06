@@ -1,5 +1,5 @@
 // Вычет из нормы месяца и квартала за дни отсутствия (больничный, отпуск, сессия, без содержания, другое).
-// Будний день −8 ч, сокращённый предпраздничный −7 ч; суббота, воскресенье и уже нерабочий день производственного
+// Будний день (в том числе предпраздничный) −8 ч; суббота, воскресенье и уже нерабочий день производственного
 // календаря норму не меняют. Личный выходной по графику (dayoff без вида) в норму не входит. Оклад считается только
 // по отработанным часам; этот модуль норму для «сколько осталось» и сверхурочных не подменяет в формулах тарифа.
 export const CUT_TYPES = {
@@ -9,12 +9,11 @@ export const CUT_TYPES = {
 export const cutTypeOf = (e) => (e?.kind === 'dayoff' && CUT_TYPES[e.data?.absence] ? e.data.absence : null);
 export const quarterKey = (ym) => `${ym.slice(0, 4)}-Q${Math.ceil(Number(ym.slice(5, 7)) / 3)}`;
 
-/** Часы, которые этот календарный день снимает с нормы: 8, 7 или 0. */
+/** Часы, которые этот календарный день снимает с нормы: 8 или 0. */
 export function dayCutHours(iso, cal = {}) {
   const dow = new Date(iso + 'T12:00:00Z').getUTCDay();
   if (dow === 0 || dow === 6) return { hours: 0, why: 'weekend' };
   if ((cal.nonworking_days || []).includes(iso)) return { hours: 0, why: 'holiday' };
-  if ((cal.short_days || []).includes(iso)) return { hours: 7, why: 'short' };
   return { hours: 8, why: 'weekday' };
 }
 
