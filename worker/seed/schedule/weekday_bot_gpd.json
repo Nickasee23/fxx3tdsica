@@ -1,0 +1,1245 @@
+{
+ "title": "Прибытия на Ботаническую и отправления по II, будни, по ГПД (минуты от полуночи; src=gpd прочитано с фото, near — ближайшее к ожидаемому)",
+ "items": [
+  {
+   "route": 6,
+   "arr": 368,
+   "dep": 373,
+   "prevKos": 349,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 5,
+   "arr": 376,
+   "dep": 381,
+   "prevKos": 357,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 3,
+   "arr": 384,
+   "dep": 389,
+   "prevKos": 365,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 1,
+   "arr": 392,
+   "dep": 396,
+   "prevKos": 373,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 2,
+   "arr": 400,
+   "dep": 404,
+   "prevKos": 381,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 4,
+   "arr": 407,
+   "dep": 411,
+   "prevKos": 388,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 6,
+   "arr": 414,
+   "dep": 418,
+   "prevKos": 395,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 10,
+   "arr": 419,
+   "dep": 422,
+   "prevKos": 400,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 5,
+   "arr": 424,
+   "dep": 427,
+   "prevKos": 405,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 3,
+   "arr": 429,
+   "dep": 432,
+   "prevKos": 410,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 7,
+   "arr": 433,
+   "dep": 436,
+   "prevKos": 414,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 1,
+   "arr": 437,
+   "dep": 440,
+   "prevKos": 418,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 441,
+   "dep": 444,
+   "prevKos": 422,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 2,
+   "arr": 446,
+   "dep": 449,
+   "prevKos": 427,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 8,
+   "arr": 450,
+   "dep": 453,
+   "prevKos": 431,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 4,
+   "arr": 455,
+   "dep": 458,
+   "prevKos": 436,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 6,
+   "arr": 459,
+   "dep": 462,
+   "prevKos": 440,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 10,
+   "arr": 464,
+   "dep": 467,
+   "prevKos": 445,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 5,
+   "arr": 468,
+   "dep": 471,
+   "prevKos": 449,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 3,
+   "arr": 473,
+   "dep": 476,
+   "prevKos": 454,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 7,
+   "arr": 477,
+   "dep": 480,
+   "prevKos": 458,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 9,
+   "arr": 482,
+   "dep": 485,
+   "prevKos": 463,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 11,
+   "arr": 486,
+   "dep": 489,
+   "prevKos": 467,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 2,
+   "arr": 491,
+   "dep": 494,
+   "prevKos": 472,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 8,
+   "arr": 495,
+   "dep": 498,
+   "prevKos": 476,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 4,
+   "arr": 500,
+   "dep": 504,
+   "prevKos": 481,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 6,
+   "arr": 504,
+   "dep": 508,
+   "prevKos": 485,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 10,
+   "arr": 509,
+   "dep": 513,
+   "prevKos": 490,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 5,
+   "arr": 513,
+   "dep": 517,
+   "prevKos": 494,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 1,
+   "arr": 518,
+   "dep": 522,
+   "prevKos": 499,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 7,
+   "arr": 522,
+   "dep": 526,
+   "prevKos": 503,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 9,
+   "arr": 527,
+   "dep": 531,
+   "prevKos": 508,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 11,
+   "arr": 531,
+   "dep": 535,
+   "prevKos": 512,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 2,
+   "arr": 536,
+   "dep": 540,
+   "prevKos": 517,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 8,
+   "arr": 540,
+   "dep": 544,
+   "prevKos": 521,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 4,
+   "arr": 545,
+   "dep": 549,
+   "prevKos": 526,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 7,
+   "arr": 568,
+   "dep": 572,
+   "prevKos": 549,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 573,
+   "dep": 577,
+   "prevKos": 554,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 578,
+   "dep": 582,
+   "prevKos": 559,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 2,
+   "arr": 583,
+   "dep": 587,
+   "prevKos": 564,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 8,
+   "arr": 589,
+   "dep": 594,
+   "prevKos": 570,
+   "tb": 5,
+   "src": "near"
+  },
+  {
+   "route": 6,
+   "arr": 595,
+   "dep": 600,
+   "prevKos": 576,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 10,
+   "arr": 601,
+   "dep": 606,
+   "prevKos": 582,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 5,
+   "arr": 607,
+   "dep": 612,
+   "prevKos": 588,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 7,
+   "arr": 613,
+   "dep": 618,
+   "prevKos": 594,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 619,
+   "dep": 624,
+   "prevKos": 600,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 625,
+   "dep": 630,
+   "prevKos": 606,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 2,
+   "arr": 631,
+   "dep": 636,
+   "prevKos": 612,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 8,
+   "arr": 637,
+   "dep": 642,
+   "prevKos": 618,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 6,
+   "arr": 643,
+   "dep": 648,
+   "prevKos": 624,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 10,
+   "arr": 649,
+   "dep": 654,
+   "prevKos": 630,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 5,
+   "arr": 655,
+   "dep": 660,
+   "prevKos": 636,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 7,
+   "arr": 662,
+   "dep": 666,
+   "prevKos": 643,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 669,
+   "dep": 672,
+   "prevKos": 650,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 677,
+   "dep": 680,
+   "prevKos": 658,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 8,
+   "arr": 684,
+   "dep": 687,
+   "prevKos": 665,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 6,
+   "arr": 692,
+   "dep": 695,
+   "prevKos": 673,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 10,
+   "arr": 699,
+   "dep": 702,
+   "prevKos": 680,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 7,
+   "arr": 707,
+   "dep": 710,
+   "prevKos": 688,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 722,
+   "dep": 725,
+   "prevKos": 703,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 8,
+   "arr": 729,
+   "dep": 732,
+   "prevKos": 710,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 6,
+   "arr": 737,
+   "dep": 740,
+   "prevKos": 718,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 10,
+   "arr": 744,
+   "dep": 747,
+   "prevKos": 725,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 7,
+   "arr": 752,
+   "dep": 755,
+   "prevKos": 733,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 759,
+   "dep": 762,
+   "prevKos": 740,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 767,
+   "dep": 770,
+   "prevKos": 748,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 7,
+   "arr": 797,
+   "dep": 800,
+   "prevKos": 778,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 804,
+   "dep": 807,
+   "prevKos": 785,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 812,
+   "dep": 815,
+   "prevKos": 793,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 8,
+   "arr": 819,
+   "dep": 822,
+   "prevKos": 800,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 6,
+   "arr": 827,
+   "dep": 830,
+   "prevKos": 808,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 10,
+   "arr": 834,
+   "dep": 837,
+   "prevKos": 815,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 7,
+   "arr": 842,
+   "dep": 845,
+   "prevKos": 823,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 849,
+   "dep": 852,
+   "prevKos": 830,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 857,
+   "dep": 860,
+   "prevKos": 838,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 8,
+   "arr": 864,
+   "dep": 867,
+   "prevKos": 845,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 6,
+   "arr": 872,
+   "dep": 875,
+   "prevKos": 853,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 10,
+   "arr": 879,
+   "dep": 882,
+   "prevKos": 860,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 7,
+   "arr": 887,
+   "dep": 890,
+   "prevKos": 868,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 894,
+   "dep": 897,
+   "prevKos": 875,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 902,
+   "dep": 905,
+   "prevKos": 883,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 8,
+   "arr": 909,
+   "dep": 912,
+   "prevKos": 890,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 6,
+   "arr": 917,
+   "dep": 920,
+   "prevKos": 898,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 10,
+   "arr": 924,
+   "dep": 927,
+   "prevKos": 905,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 7,
+   "arr": 932,
+   "dep": 935,
+   "prevKos": 913,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 939,
+   "dep": 942,
+   "prevKos": 920,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 947,
+   "dep": 950,
+   "prevKos": 928,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 8,
+   "arr": 954,
+   "dep": 957,
+   "prevKos": 935,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 6,
+   "arr": 962,
+   "dep": 965,
+   "prevKos": 943,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 10,
+   "arr": 969,
+   "dep": 972,
+   "prevKos": 950,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 7,
+   "arr": 977,
+   "dep": 980,
+   "prevKos": 958,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 984,
+   "dep": 987,
+   "prevKos": 965,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 3,
+   "arr": 990,
+   "dep": 993,
+   "prevKos": 971,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 996,
+   "dep": 999,
+   "prevKos": 977,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 8,
+   "arr": 1001,
+   "dep": 1005,
+   "prevKos": 982,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 2,
+   "arr": 1006,
+   "dep": 1010,
+   "prevKos": 987,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 6,
+   "arr": 1011,
+   "dep": 1015,
+   "prevKos": 992,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 10,
+   "arr": 1017,
+   "dep": 1020,
+   "prevKos": 998,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 7,
+   "arr": 1022,
+   "dep": 1025,
+   "prevKos": 1003,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 4,
+   "arr": 1027,
+   "dep": 1030,
+   "prevKos": 1008,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 1032,
+   "dep": 1035,
+   "prevKos": 1013,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 3,
+   "arr": 1036,
+   "dep": 1039,
+   "prevKos": 1017,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 1041,
+   "dep": 1044,
+   "prevKos": 1022,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 5,
+   "arr": 1045,
+   "dep": 1048,
+   "prevKos": 1026,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 8,
+   "arr": 1050,
+   "dep": 1053,
+   "prevKos": 1031,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 2,
+   "arr": 1054,
+   "dep": 1057,
+   "prevKos": 1035,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 1,
+   "arr": 1059,
+   "dep": 1062,
+   "prevKos": 1040,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 10,
+   "arr": 1063,
+   "dep": 1066,
+   "prevKos": 1044,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 7,
+   "arr": 1068,
+   "dep": 1071,
+   "prevKos": 1049,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 3,
+   "arr": 1081,
+   "dep": 1084,
+   "prevKos": 1062,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 1086,
+   "dep": 1089,
+   "prevKos": 1067,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 5,
+   "arr": 1090,
+   "dep": 1093,
+   "prevKos": 1071,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 8,
+   "arr": 1095,
+   "dep": 1098,
+   "prevKos": 1076,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 2,
+   "arr": 1099,
+   "dep": 1102,
+   "prevKos": 1080,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 1,
+   "arr": 1104,
+   "dep": 1107,
+   "prevKos": 1085,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 10,
+   "arr": 1108,
+   "dep": 1111,
+   "prevKos": 1089,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 7,
+   "arr": 1113,
+   "dep": 1116,
+   "prevKos": 1094,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 4,
+   "arr": 1117,
+   "dep": 1120,
+   "prevKos": 1098,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 1122,
+   "dep": 1125,
+   "prevKos": 1103,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 3,
+   "arr": 1126,
+   "dep": 1130,
+   "prevKos": 1107,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 8,
+   "arr": 1141,
+   "dep": 1145,
+   "prevKos": 1122,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 2,
+   "arr": 1146,
+   "dep": 1150,
+   "prevKos": 1127,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 1,
+   "arr": 1151,
+   "dep": 1155,
+   "prevKos": 1132,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 10,
+   "arr": 1156,
+   "dep": 1160,
+   "prevKos": 1137,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 4,
+   "arr": 1161,
+   "dep": 1165,
+   "prevKos": 1142,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 1167,
+   "dep": 1171,
+   "prevKos": 1148,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 3,
+   "arr": 1173,
+   "dep": 1177,
+   "prevKos": 1154,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 1179,
+   "dep": 1183,
+   "prevKos": 1160,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 5,
+   "arr": 1185,
+   "dep": 1189,
+   "prevKos": 1166,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 4,
+   "arr": 1206,
+   "dep": 1210,
+   "prevKos": 1187,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 9,
+   "arr": 1213,
+   "dep": 1217,
+   "prevKos": 1194,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 3,
+   "arr": 1220,
+   "dep": 1224,
+   "prevKos": 1201,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 11,
+   "arr": 1227,
+   "dep": 1231,
+   "prevKos": 1208,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 5,
+   "arr": 1234,
+   "dep": 1238,
+   "prevKos": 1215,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 6,
+   "arr": 1241,
+   "dep": 1245,
+   "prevKos": 1222,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 1,
+   "arr": 1248,
+   "dep": 1252,
+   "prevKos": 1229,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 4,
+   "arr": 1257,
+   "dep": 1261,
+   "prevKos": 1238,
+   "tb": 4,
+   "src": "near"
+  },
+  {
+   "route": 3,
+   "arr": 1268,
+   "dep": 1271,
+   "prevKos": 1249,
+   "tb": 3,
+   "src": "near"
+  },
+  {
+   "route": 5,
+   "arr": 1279,
+   "dep": 1282,
+   "prevKos": 1260,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 6,
+   "arr": 1290,
+   "dep": 1293,
+   "prevKos": 1271,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 4,
+   "arr": 1301,
+   "dep": 1304,
+   "prevKos": 1282,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 3,
+   "arr": 1312,
+   "dep": 1315,
+   "prevKos": 1293,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 5,
+   "arr": 1323,
+   "dep": 1326,
+   "prevKos": 1304,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 6,
+   "arr": 1334,
+   "dep": 1337,
+   "prevKos": 1315,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 4,
+   "arr": 1345,
+   "dep": 1348,
+   "prevKos": 1326,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 3,
+   "arr": 1356,
+   "dep": 1359,
+   "prevKos": 1337,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 5,
+   "arr": 1367,
+   "dep": 1370,
+   "prevKos": 1348,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 6,
+   "arr": 1378,
+   "dep": 1381,
+   "prevKos": 1359,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 4,
+   "arr": 1389,
+   "dep": 1392,
+   "prevKos": 1370,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 3,
+   "arr": 1400,
+   "dep": 1403,
+   "prevKos": 1381,
+   "tb": 3,
+   "src": "gpd"
+  },
+  {
+   "route": 5,
+   "arr": 1411,
+   "dep": 1415,
+   "prevKos": 1392,
+   "tb": 4,
+   "src": "gpd"
+  },
+  {
+   "route": 6,
+   "arr": 1422,
+   "dep": 1427,
+   "prevKos": 1403,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 4,
+   "arr": 1434,
+   "dep": 1439,
+   "prevKos": 1415,
+   "tb": 5,
+   "src": "gpd"
+  },
+  {
+   "route": 3,
+   "arr": 1447,
+   "dep": 1452,
+   "prevKos": 1428,
+   "tb": 5,
+   "src": "near"
+  },
+  {
+   "route": 5,
+   "arr": 1461,
+   "dep": 1464,
+   "prevKos": 1442,
+   "tb": 3,
+   "src": "gpd"
+  }
+ ]
+}

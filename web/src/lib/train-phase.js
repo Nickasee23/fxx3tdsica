@@ -56,7 +56,9 @@ export function buildRuns(data, dayType) {
         used[st + best] = 1; ev.push({ st, D: best });
       }
       const last = ev[ev.length - 1];
-      const At = last.D + (tail[tr] ?? 120);
+      const o = opsBy[`${tr === 'I' ? 0 : 1}:${D0}`];
+      // прибытие на конечную: из ops (ГПД или предпоследняя + перегон); если рейс не сопоставлен — как раньше, фиксированный хвост
+      const At = o && o[5] != null ? D0 + o[5] : last.D + (tail[tr] ?? 120);
       for (let i = 1; i < ev.length; i++) {
         ev[i].A = ev[i].D - (dw[tr][ev[i].st] ?? 30);
         const run = ev[i].A - ev[i - 1].D;
@@ -64,7 +66,6 @@ export function buildRuns(data, dayType) {
         if (run <= ARRIVING + DEPARTING) { ev[i].check = true; flags.push({ track: tr, station: ev[i].st, sec: ev[i].D, why: `перегон ${run} с — для сверки` }); }
       }
       ev.push({ st: term, A: At, D: At + ALIGHT, terminal: true });
-      const o = opsBy[`${tr === 'I' ? 0 : 1}:${D0}`];
       runs.push({ track: tr, dep: D0, arr: At, train: o ? o[0] : null, route: o ? o[1] : null, p: o ? o[2] : 1, ev });
     }
   }

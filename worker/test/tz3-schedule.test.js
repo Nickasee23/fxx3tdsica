@@ -97,3 +97,21 @@ describe('начало и конец движения, нет данных', () 
     expect(boardState(null, 'I', 'dinamo', 0).text).toBe('Нет данных');
   });
 });
+
+describe('обороты на конечных (прибытие и следующее отправление того же маршрута)', () => {
+  it('схема берёт прибытие из ops (порейсово), а не только фиксированный хвост', () => {
+    const r = wd.runs.find((x) => x.p && x.track === 'I' && x.dep === 20940);
+    expect(r).toBeTruthy();
+    const o = data.days.weekday.ops.trips.find((t) => t[3] === 0 && t[4] === 20940 && t[2]);
+    expect(r.arr).toBe(o[4] + o[5]);
+  });
+  it('большинство оборотов 3 или 4 минуты; сопоставление по маршруту', () => {
+    const cnt = (m) => m.runs.filter((r) => r.p && r.turn != null);
+    const weT = cnt(we), wdT = cnt(wd);
+    expect(weT.length).toBeGreaterThan(200); expect(wdT.length).toBeGreaterThan(300);
+    const min = (xs) => xs.reduce((h, r) => { const k = Math.round(r.turn / 60); h[k] = (h[k] || 0) + 1; return h; }, {});
+    const wh = min(weT), dh = min(wdT);
+    expect(wh[4]).toBeGreaterThan(200);
+    expect((dh[3] || 0) + (dh[4] || 0)).toBeGreaterThan(200);
+  });
+});

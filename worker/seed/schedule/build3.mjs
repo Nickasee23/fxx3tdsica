@@ -6,6 +6,7 @@ import { STATIONS, SECONDS, ARRIVE } from '../../../web/src/lib/schedule-core.js
 import { DWELL_TABLE } from '../../../web/src/lib/train-phase.js';
 import { simulate, toOps } from './ops3.mjs';
 import { weekdayDay, WEEKDAY_NOTES } from './weekday3.mjs';
+import { applyGpdArrivals, loadWeekdayBotGpd, listTurns, summarize } from './turns.mjs';
 const rd = (f) => JSON.parse(readFileSync(new URL('./' + f, import.meta.url), 'utf8'));
 const v1 = rd('schedule_v1.json').data;
 const wdIn = rd('weekday_gpd3.json'), weIn = rd('weekend_gpd.json');
@@ -19,6 +20,9 @@ const days = {
   weekend: { ...we.day, ops: toOps(sims.weekend, weIn), arrive: ARR.weekend, sheets: weIn.sheets },
 };
 const disputed = [...wd.flags.map((f) => ({ day: 'weekday', ...f })), ...we.flags.map((f) => ({ day: 'weekend', ...f }))];
+const gpdBot = applyGpdArrivals({ days }, loadWeekdayBotGpd());
+const turnRep = Object.fromEntries(['weekday', 'weekend'].map((d) => [d, summarize(listTurns(d, days[d].ops))]));
+
 // сравнение с прежней версией v2 (будни были расчётными)
 let cmp = null;
 try {
@@ -34,13 +38,14 @@ const report = {
   rows: ['weekday', 'weekend'].flatMap((d) => ['I', 'II'].flatMap((tr) => Object.entries(days[d][tr]).map(([st, a]) => ({ day: d, track: tr, station: st, source: a.length, disputed: disputed.filter((x) => x.day === d && x.track === tr && x.station === st).length })))),
   seconds_adjusted: wd.adj.reduce((m, a) => { const k = `${a.track} ${a.station} ${a.shift > 0 ? '+' : ''}${a.shift} с`; m[k] = (m[k] || 0) + 1; return m; }, {}),
   autocheck: { weekday: sims.weekday.warnings, weekend: sims.weekend.warnings },
-  compare_v2: cmp,
+  compare_v2: cmp, turns: turnRep, gpd_bot_arrivals_applied: gpdBot,
   numbering: 'Пассажирские поезда: I путь — нечётные 1, 3, 5 … по порядку отправления с «Проспекта Космонавтов»; II путь — чётные 2, 4, 6 … по порядку отправления с «Ботанической». 51xx — без пассажиров (5101, 5103 — выход из депо; 5102, 5104 — уход в депо). Маршрут — номер оборотного состава с ГПД (выход из депо с номером маршрута).',
   notes: [
     'Минуты — как на сайте. Секунды — справочник «станция + путь» (карточка М6 по выходному графику); в буднях, где минута сайта с ним несовместима, секунда сдвинута внутри той же минуты (см. seconds_adjusted).',
     'Прибытие на конечную: выходные — Чкаловская +140 с, Уралмаш +120 с (карточка М6); будни — +120 с / +120 с (ход конечная—конечная 19:00 по ГПД) — требует сверки.',
     'Маршруты и номера поездов: очередь FIFO на конечных, проверена по подписям маршрутов ГПД (выходные — вся последовательность оборотов на Космонавтах; будни — маршруты всех 18 заходов в депо и 5102).',
     'Время по ССВ: выход ≈ 9 мин до отправления с Космонавтов, заход ≈ 8–8,5 мин — по ГПД, ± 1 мин — требует сверки.',
+    'Оборот на конечной: отправление того же маршрута с соседнего пути минус прибытие. Прибытие на Ботаническую в будни — по ГПД (где отметка надёжная), иначе — предпоследняя станция плюс перегон (Чкаловская +140 с / Уралмаш +120 с; будни оба пути +120 с). Отправления — из таблиц сайта. Несопоставленные рейсы (выход из депо, конец суток) оставлены как были.',
     ...WEEKDAY_NOTES,
   ],
   coverage: { weekday: 'все 9 станций, оба пути — таблицы сайта; маршруты, номера, депо — ГПД (все часы 05–00)', weekend: 'все 9 станций, оба пути — таблицы сайта; маршруты, номера, депо — ГПД (все часы 05–00)' },
