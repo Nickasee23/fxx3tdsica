@@ -16,6 +16,16 @@ metroRoutes.use('*', async (c, next) => {
   await next();
 });
 
+// ТЗ 06.12: «О метрополитене» и «Охрана труда» — общие справочники (не персональные). Материалы охраны труда — по роли (roles пусто = всем).
+metroRoutes.get('/info/:key', async (c) => {
+  const key = { about: 'metro_about', safety: 'metro_safety' }[c.req.param('key')];
+  if (!key) return c.json({ error: 'Неизвестный раздел' }, 404);
+  const value = await cached(c, 'info:' + key, async () => J((await c.env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first())?.value, null));
+  const u = c.get('user'), codes = new Set((u.roles || []).map((r) => r.code));
+  const editor = can(u, 'admin.design') || u.is_owner;
+  if (key === 'metro_safety' && value?.items && !editor) return c.json({ value: { ...value, items: value.items.filter((x) => !x.roles?.length || x.roles.some((r) => codes.has(r))) } });
+  return c.json({ value });
+});
 const modeOf = (c) => (can(c.get('user'), 'metro.edit') && c.req.query('all') ? 'all' : 'pub');
 const norm = (s) => String(s ?? '').toLowerCase();
 const has = (q, ...fields) => !q || fields.some((f) => norm(f).includes(q));

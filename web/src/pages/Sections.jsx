@@ -1,0 +1,88 @@
+// ТЗ 06.12.2026: «Волонтёрство» (Футбол / Хоккей / Баскетбол), «Проект Тьма», пустые разделы метро,
+// «О метрополитене» и «Охрана труда и первая помощь». Пустая страница = заголовок + возврат; плитка прав не даёт.
+import { useMemo } from 'preact/hooks';
+import { useApp, can } from '../app.jsx';
+import { api } from '../api.js';
+import { Tiles, Header, Card, Empty, Loading, ErrorBox, useAsync, navigate, Icon } from '../ui.jsx';
+import { FeedbackButton } from '../lib/feedback.jsx';
+import { STATIONS, expandSchedule } from '../lib/schedule-core.js';
+import { METRO_EMPTY, tripRange } from '../lib/sections-core.js';
+export { METRO_EMPTY };
+
+export function VolunteerHome() {
+  const { user } = useApp();
+  const tiles = [
+    { id: 'football', title: 'Футбол', icon: 'ball', caption: 'Матчи, обучение, тесты' },
+    { id: 'hockey', title: 'Хоккей', icon: 'hockey' },
+    { id: 'basketball', title: 'Баскетбол', icon: 'basket' },
+  ];
+  const fb = user.sections.includes('football');
+  return (<div class="container">
+    <Header title="Волонтёрство" back="/" />
+    <Tiles tiles={tiles.filter((t) => t.id !== 'football' || fb)} onOpen={(t) => navigate('/volunteer/' + t.id)} />
+  </div>);
+}
+const EmptyPage = ({ title, back }) => (<div class="container"><Header title={title} back={back} /><Empty>Раздел пока пуст.</Empty></div>);
+export const Hockey = () => <EmptyPage title="Хоккей" back="/volunteer" />;
+export const Basketball = () => <EmptyPage title="Баскетбол" back="/volunteer" />;
+export const DarkProject = () => <EmptyPage title="Проект Тьма" back="/" />;
+
+export function MetroEmptySection({ id }) {
+  const t = METRO_EMPTY[id];
+  if (!t) return <div class="container"><Header title="Раздел не найден" back="/metro" /></div>;
+  return <EmptyPage title={t} back="/metro" />;
+}
+
+// ===== «О метрополитене» =====
+export const ABOUT_DEFAULT = {
+  title: 'Екатеринбургский метрополитен', lead: 'Одна линия: от «Проспекта Космонавтов» до «Ботанической».',
+  length_km: 12.7, length_source: 'уточняется', stock: [{ series: '81-717 / 81-714', head: '81-717 (головной)', middle: '81-714 (промежуточный)', cars: 4, photo: '', caption: '' }],
+  fleet: { trains: null, cars: null, date: '', source: '' },
+};
+const mmss = (s) => `${Math.floor(s / 60)} мин${s % 60 ? ` ${s % 60} с` : ''}`;
+export function AboutMetro() {
+  const r = useAsync(() => api('/api/metro/info/about'), []);
+  const s = useAsync(() => api('/api/metro/schedule?enc=d1'), []);
+  const a = { ...ABOUT_DEFAULT, ...(r.data?.value || {}) };
+  const ranges = useMemo(() => tripRange(expandSchedule(s.data?.data)), [s.data]);
+  if (r.loading) return <Loading />;
+  return (<div class="container about-metro">
+    <Header title="О метрополитене" back="/metro" right={<FeedbackButton kind="about" refId="about" compact context={{ place: 'Метрополитен → О метрополитене' }} />} />
+    <Card>
+      <h2>{a.title}</h2><p>{a.lead}</p>
+      <div class="kpis">
+        <div><b>{STATIONS.length}</b><span>станций</span></div>
+        <div><b>{a.length_km ?? '—'}</b><span>км длина линии{a.length_source ? ` · источник: ${a.length_source}` : ''}</span></div>
+      </div>
+      <ol class="about-line">{STATIONS.map((x) => <li key={x.id}>{x.name}</li>)}</ol>
+      <h3>Время в пути от конечной до конечной</h3>
+      {ranges.length ? <ul>{ranges.map((x) => <li key={x.day + x.tr}>{x.tr === 'I' ? 'Пр. Космонавтов → Ботаническая' : 'Ботаническая → Пр. Космонавтов'} · {x.day === 'weekday' ? 'будни' : 'выходные'}: {x.min === x.max ? mmss(x.min) : `${mmss(x.min)} – ${mmss(x.max)}`}</li>)}</ul> : <p class="muted">Нет данных графика.</p>}
+    </Card>
+    <Card>
+      <h2>Подвижной состав</h2>
+      {(a.stock || []).map((x, i) => (<div class="stock" key={i}>
+        {x.photo && <figure><img src={x.photo} alt={x.caption || x.series} loading="lazy" />{x.caption && <figcaption>{x.caption}</figcaption>}</figure>}
+        <p><b>Серия:</b> {x.series || '—'}<br /><b>Головной вагон:</b> {x.head || '—'}<br /><b>Промежуточный вагон:</b> {x.middle || '—'}<br /><b>Вагонов в составе:</b> {x.cars ?? '—'}</p>
+      </div>))}
+      <p class="small">Всего составов: {a.fleet?.trains ?? '—'} · вагонов: {a.fleet?.cars ?? '—'}{a.fleet?.date ? ` · на ${a.fleet.date}` : ''}{a.fleet?.source ? ` · источник: ${a.fleet.source}` : ''}{a.fleet?.trains == null ? ' (число уточняется)' : ''}</p>
+      <p class="small muted">Карточки редактирует администратор: Администрирование → Оформление → настройка «metro_about».</p>
+    </Card>
+  </div>);
+}
+
+// ===== «Охрана труда и первая помощь» =====
+export const SAFETY_CATS = [['labor', 'Охрана труда', 'shield2'], ['electric', 'Электробезопасность', 'bulb'], ['firstaid', 'Первая помощь', 'heart']];
+export function Safety({ cat }) {
+  const r = useAsync(() => api('/api/metro/info/safety'), []);
+  if (!cat) return (<div class="container"><Header title="Охрана труда и первая помощь" back="/metro" />
+    <Tiles tiles={SAFETY_CATS.map(([id, title, icon]) => ({ id, title, icon }))} onOpen={(t) => navigate('/metro/safety/' + t.id)} /></div>);
+  const c = SAFETY_CATS.find((x) => x[0] === cat);
+  if (!c) return <div class="container"><Header title="Раздел не найден" back="/metro/safety" /></div>;
+  const items = (r.data?.value?.items || []).filter((x) => x.cat === cat);
+  return (<div class="container"><Header title={c[1]} back="/metro/safety" />
+    {r.loading ? <Loading /> : r.error ? <ErrorBox error={r.error} /> : items.length ? (
+      <div class="list">{items.map((x, i) => (<Card key={i}><b>{x.title}</b><div class="small muted">{[x.edition, x.date].filter(Boolean).join(' · ')}</div>
+        {x.url && <a href={x.url} target="_blank" rel="noopener">Открыть документ</a>} <FeedbackButton kind="safety" refId={`${cat}:${i}`} compact context={{ place: `Охрана труда → ${c[1]} → ${x.title}` }} /></Card>))}</div>
+    ) : <Empty>Материалы пока не добавлены. Их добавляет администратор (настройка «metro_safety»).</Empty>}
+  </div>);
+}

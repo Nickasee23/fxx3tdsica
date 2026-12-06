@@ -37,9 +37,9 @@ export const settingsPublic = new Hono();
 settingsPublic.get('/', async (c) => jsonEtag(c, await cached(c, 'settings', async () => { const s = await readSettings(c); if (s.site) delete s.site.photo_credits; for (const k of PRIVATE_KEYS) delete s[k]; return s; }), { maxAge: 30 }));
 
 export const SETTING_KEYS = ['site', 'images', 'tiles', 'metro_blocks', 'photo_library', 'holidays', 'review',
-  'home', 'texts', 'favicon', 'search', 'pay', 'work_calendar', 'shift_types', 'forecast', 'loyalty', 'fb_tabs', 'wallpapers', 'nav', 'music', 'layouts'];
+  'home', 'texts', 'favicon', 'search', 'pay', 'work_calendar', 'shift_types', 'forecast', 'loyalty', 'fb_tabs', 'wallpapers', 'nav', 'music', 'layouts', 'metro_about', 'metro_safety'];
 // закрытые ключи: не отдаются в публичных настройках (у них свои эндпоинты с проверкой прав)
-export const PRIVATE_KEYS = ['pay', 'loyalty', 'photo_library'];
+export const PRIVATE_KEYS = ['pay', 'loyalty', 'photo_library', 'metro_about', 'metro_safety']; // справочники метро — только после входа (GET /api/metro/info/:key)
 // поля с медиа в новых настройках: *_media_id → *_url (публичные ссылки)
 const MEDIA_KEYS = ['home', 'favicon', 'wallpapers', 'nav', 'music'];
 const mediaFieldIds = (v, out = []) => { if (Array.isArray(v)) v.forEach((x) => mediaFieldIds(x, out)); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (/(^|_)media_id$/.test(k) && Number(x) > 0) out.push(Number(x)); else if (x && typeof x === 'object') mediaFieldIds(x, out); } return out; };

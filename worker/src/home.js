@@ -69,8 +69,8 @@ homeRoutes.get('/action', async (c) => {
     if (r) {
       const lead = ['supervisor', 'manager', 'teamlead'].includes(r.role);
       out.push(lead
-        ? { section: 'football', title: `Проверить готовность ${r.position}`, sub: `${r.title} · ${r.starts_at}`, link: `/football/match/${r.match_id}/ready?position=${r.position_id}`, icon: 'check' }
-        : { section: 'football', title: 'Посмотреть место сбора', sub: `${r.title} · ${r.position}`, link: `/football/match/${r.match_id}/myshift`, icon: 'pin' });
+        ? { section: 'football', title: `Проверить готовность ${r.position}`, sub: `${r.title} · ${r.starts_at}`, link: `/volunteer/football/match/${r.match_id}/ready?position=${r.position_id}`, icon: 'check' }
+        : { section: 'football', title: 'Посмотреть место сбора', sub: `${r.title} · ${r.position}`, link: `/volunteer/football/match/${r.match_id}/myshift`, icon: 'pin' });
     }
   }
   if (u.sections.has('metro') && want !== 'football') {
@@ -119,8 +119,8 @@ const searchIndex = (c) => cached(c, 'search:index:v2', async () => {
   for (const x of v.results) items.push({ s: 'metro', k: 'video', id: x.id, t: x.title, x: [x.topic, x.subtopic].filter(Boolean).join(' '), h: `#/metro/video/${x.id}`, g: 'Видео' });
   for (const x of t.results) items.push({ s: 'metro', k: 'ticket', id: x.id, t: `Билет ${x.number}. ${x.title}`, h: `#/metro/ticket/${x.id}`, g: 'Билеты' });
   for (const x of e.results) items.push({ s: 'metro', k: 'shift', id: x.id, t: `${x.code}${x.variant ? ` (${x.variant})` : ''} — разъяснение смены`, x: `${x.title || ''} обороты баранки`, h: `#/metro/explain/${x.id}`, g: 'Разъяснения смен' });
-  for (const x of mt.results) { const me = J(x.meta, {}); items.push({ s: 'football', k: 'match', id: x.id, t: x.title, x: [x.teams, x.venue, me.gather_place, me.opponent].filter(Boolean).join(' '), h: `#/football/match/${x.id}`, g: 'Матчи', at: x.starts_at }); }
-  for (const x of p.results) items.push({ s: 'football', k: 'position', id: x.id, t: `Позиция ${x.title}`, x: 'сбор место', h: `#/football/position/${x.id}`, g: 'Позиции' });
+  for (const x of mt.results) { const me = J(x.meta, {}); items.push({ s: 'football', k: 'match', id: x.id, t: x.title, x: [x.teams, x.venue, me.gather_place, me.opponent].filter(Boolean).join(' '), h: `#/volunteer/football/match/${x.id}`, g: 'Матчи', at: x.starts_at }); }
+  for (const x of p.results) items.push({ s: 'football', k: 'position', id: x.id, t: `Позиция ${x.title}`, x: 'сбор место', h: `#/volunteer/football/position/${x.id}`, g: 'Позиции' });
   const list = items.map((it) => ({ ...it, n: normQ(`${it.t} ${it.x || ''}`) }));
   // словарь для опечаток в названиях: короткие слова из индекса + жаргон инструкций (без повторного обхода лекций)
   const vocab = vocabOf(list.map((it) => `${it.t} ${it.x || ''}`).concat(DEFAULT_SYN.flat(), DEFAULT_INSTR_SYN.flat()));

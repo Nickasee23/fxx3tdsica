@@ -1,6 +1,6 @@
 // Фоновая музыка (ТЗ стр. 3): выбор плейлиста по теме и странице, разбор ссылок Яндекс Музыки и YouTube. Чистые функции.
 export const MUSIC_AREAS = [['all', 'Все страницы (фон темы)'], ['login', 'Вход'], ['home', 'Главная и прочие'], ['metro', 'Метро'], ['football', 'Футбол'], ['admin', 'Администрирование']];
-export const areaOf = (path, authed) => (!authed || path === '/login' || path.startsWith('/forgot') ? 'login' : path.startsWith('/metro') ? 'metro' : path.startsWith('/football') ? 'football' : path.startsWith('/admin') ? 'admin' : 'home');
+export const areaOf = (path, authed) => (!authed || path === '/login' || path.startsWith('/forgot') ? 'login' : path.startsWith('/metro') ? 'metro' : (path.startsWith('/football') || path.startsWith('/volunteer')) ? 'football' : path.startsWith('/admin') ? 'admin' : 'home');
 /** Плейлист: страница в активной теме → плейлист темы → общий фон (base). «Без музыки» на странице/теме отключает. */
 export function pickPlaylist(music, themeKeys, area) {
   if (!music || music.off) return { tracks: [], reason: 'off' };

@@ -78,7 +78,9 @@ function NextAction() {
 // разделов: одна — по центру, две — парой, три — равными колонками, на телефоне — друг под другом. Без фотографий.
 const CARDS = {
   metro: { title: 'Метрополитен', icon: 'train', items: ['Инструкции', 'Тесты', 'Билеты'] },
-  football: { title: 'Екатеринбург Арена', icon: 'ball', items: ['Обучение по позиции', 'Информация к матчу', 'Тесты'] },
+  // ТЗ 06.12: футбол перенесён внутрь «Волонтёрства» (права раздела football те же)
+  football: { title: 'Волонтёрство', icon: 'volunteer', items: ['Футбол', 'Хоккей', 'Баскетбол'], to: '/volunteer', fixedTitle: true },
+  dark: { title: 'Проект Тьма', icon: 'flashlight', items: [], to: '/dark', fixedTitle: true, open: true },
   admin: { title: 'Администрирование', icon: 'gear', items: ['Пользователи и доступ', 'Материалы и вопросы', 'Оформление'] },
 };
 
@@ -90,7 +92,8 @@ export function Home() {
   useEffect(() => { api('/api/nodes/menu?parent=root').then((r) => setNodes(r.items)).catch(() => {}); }, []);
   const title = (id) => tiles.find((t) => t.id === id && t.title)?.title;
   const visible = (id) => tiles.find((t) => t.id === id)?.visible !== false;
-  const order = (tiles.length ? tiles.map((t) => t.id) : Object.keys(CARDS)).filter((id) => CARDS[id] && user.sections.includes(id) && visible(id));
+  const ids = tiles.length ? [...tiles.map((t) => t.id), ...Object.keys(CARDS).filter((id) => !tiles.some((t) => t.id === id))] : Object.keys(CARDS);
+  const order = ids.filter((id) => CARDS[id] && (CARDS[id].open || user.sections.includes(id)) && visible(id));
   const links = cfg.links.filter((l) => l.visible !== false && /^https?:\/\//.test(l.url || ''));
   const video = cfg.widgets.items.find((x) => x.id === 'video' && x.on);
   const wall = wallFor(settings, 'home');
@@ -113,10 +116,10 @@ export function Home() {
             {order.length || nodes.length ? (
               <div class={`home-cards n${Math.min(order.length + nodes.length, 3)}`}>
                 {order.map((id) => (
-                  <button class="home-card" key={id} onClick={() => navigate('/' + id)}>
+                  <button class="home-card" key={id} onClick={() => navigate(CARDS[id].to || '/' + id)}>
                     <span class="home-card-icon toned" style={{ background: iconTone(CARDS[id].icon) }}><Icon name={CARDS[id].icon} size={34} /></span>
-                    <span class="home-card-title">{id === 'admin' ? CARDS.admin.title : title(id) || CARDS[id].title}</span>
-                    <ul>{CARDS[id].items.map((x) => <li key={x}>{x}</li>)}</ul>
+                    <span class="home-card-title">{id === 'admin' || CARDS[id].fixedTitle ? CARDS[id].title : title(id) || CARDS[id].title}</span>
+                    {CARDS[id].items.length > 0 && <ul>{CARDS[id].items.map((x) => <li key={x}>{x}</li>)}</ul>}
                     <span class="home-card-go">Открыть →</span>
                   </button>
                 ))}

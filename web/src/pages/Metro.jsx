@@ -16,7 +16,17 @@ export const METRO_NEW_TILES = [
   { id: 'shifts', title: 'Расчёт смен', icon: 'calendar', caption: 'Сколько и когда я работал' },
   { id: 'pay', title: 'Расчёт зарплаты', icon: 'cash', caption: 'Из чего сложилась сумма' },
   { id: 'explain', title: 'Разъяснения смен', icon: 'route', caption: 'План рабочего дня по коду' },
-  { id: 'schedule', title: 'Расписание', icon: 'train', caption: 'Отправления по станциям и поезда на линии' },
+  { id: 'schedule', title: 'Схема и расписание', icon: 'train', caption: 'Поезда на линии и табло станций' },
+  // ТЗ 06.12.2026: рабочие и пустые разделы (у каждого свой адрес; плитка сама по себе прав на данные коллег не даёт)
+  { id: 'cabinet', title: 'Личный кабинет машиниста', icon: 'user', caption: 'Мои данные, статистика, квартал' },
+  { id: 'extra', title: 'Дополнительная смена', icon: 'calendar', caption: 'Сколько добавит выход в выходной' },
+  { id: 'about', title: 'О метрополитене', icon: 'info', caption: 'Линия, станции, подвижной состав' },
+  { id: 'safety', title: 'Охрана труда и первая помощь', icon: 'shield2', caption: 'Материалы по категориям' },
+  { id: 'section/dispatcher', title: 'Нарядчик', icon: 'list' },
+  { id: 'section/union', title: 'Профсоюз', icon: 'users' },
+  { id: 'section/senior', title: 'Старший машинист', icon: 'star' },
+  { id: 'section/instructor', title: 'Машинист-инструктор', icon: 'book' },
+  { id: 'section/contacts', title: 'Контакты и общение', icon: 'chat' },
 ];
 export const metroTiles = (settings, user) => {
   const saved = settings.tiles?.metro || [];

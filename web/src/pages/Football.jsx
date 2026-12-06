@@ -12,7 +12,7 @@ export function FootballHome() {
     <div class="section-page">
       <SectionBg url={settings.image_urls?.football_bg} mobileUrl={settings.image_urls?.football_bg_mobile} />
       <div class="container">
-        <Header title="Футбол · Екатеринбург Арена" back="/" />
+        <Header title="Футбол · Екатеринбург Арена" back="/volunteer" />
         <HolidayScene settings={settings} section="football" />
         <NodeTiles parent="football" />
         <FootballHub />
@@ -28,9 +28,9 @@ export function MatchPage({ id, tab }) {
   const { settings, query } = useApp();
   const r = useAsync(() => api(`/api/football/matches/${id}${posQ(query)}`), [id, query.pos]);
   if (r.loading) return <Loading />;
-  if (r.error) return <div class="container"><Header title="Матч" back="/football/matches" /><ErrorBox error={r.error} /></div>;
+  if (r.error) return <div class="container"><Header title="Матч" back="/volunteer/football/matches" /><ErrorBox error={r.error} /></div>;
   const d = r.data;
-  const base = `/football/match/${id}`;
+  const base = `/volunteer/football/match/${id}`;
   const go = (t) => navigate(`${base}/${t}${posH(query)}`);
   // плитки матча (A47): общие из «Оформления» + новые (прогноз, справочник, моя смена, готовность); владелец меняет подписи/порядок/видимость в «Оформлении матча»
   const lead = d.supervisor || ['teamlead', 'supervisor', 'manager'].includes(d.assignment?.role);
@@ -45,7 +45,7 @@ export function MatchPage({ id, tab }) {
     <div class="section-page">
       {hero ? <div class="page-bg"><MediaImg id={hero} /><div class="page-bg-dim" /></div> : <SectionBg url={settings.image_urls?.football_bg} mobileUrl={settings.image_urls?.football_bg_mobile} />}
       <div class="container">
-        <Header title={d.match.title} back={tab ? `${base}${posH(query)}` : '/football/matches'} />
+        <Header title={d.match.title} back={tab ? `${base}${posH(query)}` : '/volunteer/football/matches'} />
         <Card class="match-head">
           <b>{fmtDate(d.match.starts_at)}</b> · {d.match.venue} <SampleBadge show={d.match.is_sample} />
           {d.position && <div>Позиция: <b>{d.position.title}</b>{d.assignment?.role && <> · Роль: <b>{ROLE_FB[d.assignment.role]}</b></>}</div>}
@@ -92,11 +92,11 @@ export function LessonPage({ id, item }) {
   const { query } = useApp();
   const r = useAsync(() => api(`/api/football/matches/${id}/lessons/${item}${posQ(query)}`), [id, item]);
   if (r.loading) return <Loading />;
-  if (r.error) return <div class="container"><Header title="Урок" back={`/football/match/${id}/lessons${posH(query)}`} /><ErrorBox error={r.error} /></div>;
+  if (r.error) return <div class="container"><Header title="Урок" back={`/volunteer/football/match/${id}/lessons${posH(query)}`} /><ErrorBox error={r.error} /></div>;
   const { lesson: l, video } = r.data;
   return (
     <div class="container narrow">
-      <Header title="Урок" back={`/football/match/${id}/lessons${posH(query)}`} />
+      <Header title="Урок" back={`/volunteer/football/match/${id}/lessons${posH(query)}`} />
       <Card class="reading">
         <h2 style="margin-top:0">{l.title}</h2>
         {l.goal && <p class="muted">Цель: {l.goal}</p>}
@@ -111,7 +111,7 @@ export function LessonPage({ id, item }) {
 export function FbVideoPage({ id, item }) {
   const { query } = useApp();
   const r = useAsync(() => api(`/api/football/matches/${id}/videos/${item}${posQ(query)}`), [id, item]);
-  const back = `/football/match/${id}/videos${posH(query)}`;
+  const back = `/volunteer/football/match/${id}/videos${posH(query)}`;
   if (r.loading) return <Loading />;
   if (r.error) return <div class="container"><Header title="Видео" back={back} /><ErrorBox error={r.error} /></div>;
   const v = r.data.video;

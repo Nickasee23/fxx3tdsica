@@ -8,6 +8,7 @@ import { Login, Forgot, Reset } from './pages/Login.jsx';
 import { Home } from './pages/Home.jsx';
 import { SearchButton } from './lib/search.jsx';
 import { MusicDock } from './lib/music.jsx';
+import { legacyRedirect, routePath } from './lib/route-alias.js';
 
 export const Ctx = createContext(null);
 // Название сайта — одна настройка (Админка → Сайт → Название и иконка: «Название сайта», settings.site.title). Здесь только запасное значение.
@@ -50,6 +51,8 @@ const amusic = () => import('./pages/AdminMusic.jsx');
 const amw = () => import('./pages/AdminMetroWork.jsx');
 const mt = () => import('./pages/MetroTests.jsx');
 const fbm = () => import('./pages/FootballMore.jsx');
+const sect = () => import('./pages/Sections.jsx');
+const sedit = () => import('./pages/AdminScheduleEdit.jsx');
 const ahelp = () => import('./pages/AdminHelp.jsx');
 const ares = () => import('./pages/AdminResets.jsx');
 const L = (m, n) => lazy(m, n);
@@ -59,9 +62,11 @@ const ROUTES = [
   ['/metro', L(metro, 'MetroHome')], ['/metro/repeat', L(rep, 'RepeatPage')], ['/metro/library', L(metro, 'Library')], ['/metro/doc/:id', L(metro, 'DocPage')], ['/metro/testing', L(metro, 'Testing')],
   ['/metro/tickets', L(metro2, 'Tickets')], ['/metro/ticket/:id', L(metro2, 'TicketPage')], ['/metro/ticket/:id/:mode', L(metro2, 'TicketPage')],
   ['/metro/videos', L(metro2, 'MetroVideos')], ['/metro/video/:id', L(metro2, 'VideoPage')], ['/metro/memos', L(metro2, 'Memos')], ['/metro/memo/:id', L(metro2, 'MemoPage')],
-  ['/metro/shifts', L(mw, 'ShiftsPage')], ['/metro/pay', L(mpay, 'PayPage')], ['/metro/schedule', L(sched, 'SchedulePage')], ['/admin/metro/schedule', L(sched, 'AdminSchedule')], ['/metro/find', L(isrch, 'InstrSearch')], ['/admin/metro/synonyms', L(isrch, 'AdminSynonyms')], ['/admin/music', L(amusic, 'AdminMusic')], ['/metro/pay-legacy', L(mw, 'PayPage')], ['/metro/explain', L(mw, 'ExplainList')], ['/metro/explain/:id', L(mw, 'ExplainPage')], ['/metro/changes', L(mw, 'ChangesPage')], ['/metro/changes/:id', L(mw, 'ChangesPage')],
+  ['/metro/shifts', L(mw, 'ShiftsPage')], ['/metro/pay', L(mpay, 'PayPage')], ['/metro/schedule', L(sched, 'SchedulePage')], ['/admin/metro/schedule', L(sched, 'AdminSchedule')], ['/admin/metro/schedule/edit/:id', L(sedit, 'AdminScheduleEdit')], ['/metro/find', L(isrch, 'InstrSearch')], ['/admin/metro/synonyms', L(isrch, 'AdminSynonyms')], ['/admin/music', L(amusic, 'AdminMusic')], ['/metro/pay-legacy', L(mw, 'PayPage')], ['/metro/explain', L(mw, 'ExplainList')], ['/metro/explain/:id', L(mw, 'ExplainPage')], ['/metro/changes', L(mw, 'ChangesPage')], ['/metro/changes/:id', L(mw, 'ChangesPage')],
   ['/metro/test/:id', L(mt, 'TestStart')], ['/admin/metro/tests', L(mt, 'AdminTests')], ['/admin/metro/test/:id', L(mt, 'AdminTestEditor')], ['/admin/feedback', L(mt, 'AdminFeedback')], ['/admin/help', L(ahelp, 'AdminHelp')],
   ['/attempt/:id', L(att, 'AttemptPage')],
+  ['/volunteer', L(sect, 'VolunteerHome')], ['/volunteer/hockey', L(sect, 'Hockey')], ['/volunteer/basketball', L(sect, 'Basketball')], ['/dark', L(sect, 'DarkProject')],
+  ['/metro/section/:id', L(sect, 'MetroEmptySection')], ['/metro/about', L(sect, 'AboutMetro')], ['/metro/safety', L(sect, 'Safety')], ['/metro/safety/:cat', L(sect, 'Safety')],
   ['/football', L(fb, 'FootballHome')], ['/football/loyalty', L(fbm, 'LoyaltyPage')], ['/football/matches', L(fbm, 'MatchesPage')], ['/football/leads', L(fbm, 'LeadsPage')], ['/football/match/:id', L(fb, 'MatchPage')], ['/football/match/:id/:tab', L(fb, 'MatchPage')],
   ['/football/match/:id/lesson/:item', L(fb, 'LessonPage')], ['/football/match/:id/video/:item', L(fb, 'FbVideoPage')],
   ['/admin', L(core, 'AdminHome')], ['/admin/users', L(core, 'AdminUsers')], ['/admin/password-requests', L(ares, 'AdminPasswordRequests')], ['/admin/roles', L(core, 'AdminRoles')], ['/admin/media', L(core, 'AdminMedia')], ['/admin/design', L(ac, 'AdminDesign')],
@@ -82,8 +87,11 @@ function match(routes, path) {
   return null;
 }
 
+// ТЗ 06.12: футбол перенесён под «Волонтёрство». Старые адреса #/football/... заменяются на #/volunteer/football/... (те же записи и id).
 const parseHash = () => {
-  const h = location.hash.slice(1) || '/';
+  let h = location.hash.slice(1) || '/';
+  const red = legacyRedirect(h);
+  if (red) { h = red; try { history.replaceState(null, '', '#' + h); } catch {} }
   const [path, qs] = h.split('?');
   return { path: path.replace(/\/$/, '') || '/', query: Object.fromEntries(new URLSearchParams(qs || '')) };
 };
@@ -123,11 +131,12 @@ export function App() {
   }
   // ?preview=1 — владелец смотрит страницу входа (например, в предпросмотре праздничной темы), не выходя из учётной записи
   if (pub && (route.path !== '/login' || route.query.preview)) { const [C, params] = pub; return <Ctx.Provider value={ctx}><HolidayLayer settings={settings} path={route.path} authed={false} /><C {...params} preview={!!route.query.preview} /><Toasts /></Ctx.Provider>; }
-  const m = match(ROUTES, route.path === '/login' ? '/' : route.path);
+  const rp = routePath(route.path); // внутренний путь страниц футбола
+  const m = match(ROUTES, rp === '/login' ? '/' : rp);
   const [C, params] = m || [NotFound, {}];
   return (
     <Ctx.Provider value={ctx}>
-      <HolidayLayer settings={settings} path={route.path} authed user={user} />
+      <HolidayLayer settings={settings} path={rp} authed user={user} />
       <TopBar />
       <main class="main"><C {...params} key={route.path} /></main>
       <Toasts />

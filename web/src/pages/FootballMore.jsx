@@ -57,7 +57,7 @@ export function MatchLists() {
   const now = Date.now() - 3 * 3600e3;
   const up = list.filter((m) => Date.parse(m.starts_at) >= now).sort((a, b) => a.starts_at.localeCompare(b.starts_at)), old = list.filter((m) => Date.parse(m.starts_at) < now);
   const seasons = [...new Set([...d.mine, ...d.all].map((m) => m.meta?.season).filter(Boolean))];
-  const href = (m) => `#/football/match/${m.id}${m.my?.[0] ? `?pos=${m.my[0].position_id}` : ''}`;
+  const href = (m) => `#/volunteer/football/match/${m.id}${m.my?.[0] ? `?pos=${m.my[0].position_id}` : ''}`;
   return (<>
     {d.lead && <div class="tabs on-bg">{[['mine', T('fb.tl.my')], ['all', T('fb.tl.all')]].map(([k, t]) => <button key={k} class={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{t}</button>)}</div>}
     {tab === 'all' && <p class="small on-bg">Список виден руководителям; материалы матча открываются по вашим правам на него.</p>}
@@ -286,7 +286,7 @@ export function LoyaltyPage({ embedded }) {
   const staff = reg.data && !reg.data.denied;
   return (
     <div class={embedded ? '' : 'container wide'}>
-      {!embedded && <Header title="Система лояльности" back="/football" />}
+      {!embedded && <Header title="Система лояльности" back="/volunteer/football" />}
       {!embedded && <p class="muted small on-bg">Правила начисления, ваши посещения и баллы{staff ? ', реестр и рейтинг волонтёров' : ''}.</p>}
       <div class="tabs">{[['rules', 'Правила системы'], ...(staff ? [['reg', 'Баллы и посещения'], ['rating', 'Рейтинг']] : [['me', 'Мои посещения и баллы']]), ...(can(user, 'loyalty.manage') ? [['log', 'Журнал']] : [])].map(([k, t]) => <button key={k} class={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{t}</button>)}</div>
       {tab === 'rules' && <LoyRules />}
@@ -548,9 +548,9 @@ export function MatchMetaBtn({ match, onSaved }) {
 
 // ===== T25: Футбол — три раздела =====
 export const FB_SECTIONS = [
-  { id: 'matches', href: '#/football/matches', icon: 'stadium', color: '#1d4ed8', title: 'Матчи для волонтёров', cap: 'Календарь, ваши матчи, погода, прогноз, подготовка и тесты' },
-  { id: 'loyalty', href: '#/football/loyalty', icon: 'trophy', color: '#b45309', title: 'Система лояльности', cap: 'Правила, посещения, баллы и рейтинг волонтёров' },
-  { id: 'leads', href: '#/football/leads', icon: 'users', color: '#047857', title: 'База данных тимлидеров', cap: 'Справочник позиций: скрипты, карты, фото; постоянные позиции и заметки' },
+  { id: 'matches', href: '#/volunteer/football/matches', icon: 'stadium', color: '#1d4ed8', title: 'Матчи для волонтёров', cap: 'Календарь, ваши матчи, погода, прогноз, подготовка и тесты' },
+  { id: 'loyalty', href: '#/volunteer/football/loyalty', icon: 'trophy', color: '#b45309', title: 'Система лояльности', cap: 'Правила, посещения, баллы и рейтинг волонтёров' },
+  { id: 'leads', href: '#/volunteer/football/leads', icon: 'users', color: '#047857', title: 'База данных тимлидеров', cap: 'Справочник позиций: скрипты, карты, фото; постоянные позиции и заметки' },
 ];
 function SectionCards({ list }) {
   return <div class="fb-sections">{list.map((x) => <a key={x.id} class="fb-sec" href={x.href} style={{ '--sc': x.color }}>
@@ -563,13 +563,13 @@ export function FootballHub() {
   const next = d && [...d.mine].filter((m) => Date.parse(m.starts_at) > Date.now() - 3 * 3600e3).sort((a, b) => a.starts_at.localeCompare(b.starts_at))[0];
   const list = FB_SECTIONS.filter((x) => x.id !== 'leads' || d?.lead);
   return (<>
-    {next ? <a class="fb-next" href={`#/football/match/${next.id}${next.my?.[0] ? `?pos=${next.my[0].position_id}` : ''}`}><Icon name="calendar" size={22} /><span><b>Что дальше:</b> ваш ближайший матч — {next.title}, {ekb(next.starts_at)}. Откройте материалы и пройдите тест.</span></a>
+    {next ? <a class="fb-next" href={`#/volunteer/football/match/${next.id}${next.my?.[0] ? `?pos=${next.my[0].position_id}` : ''}`}><Icon name="calendar" size={22} /><span><b>Что дальше:</b> ваш ближайший матч — {next.title}, {ekb(next.starts_at)}. Откройте материалы и пройдите тест.</span></a>
       : d && <div class="fb-next muted"><Icon name="info" size={22} /><span>Назначений на ближайшие матчи пока нет. Когда организатор вас назначит, матч появится в разделе «Матчи для волонтёров».</span></div>}
     {r.loading ? <Loading /> : <SectionCards list={list} />}
   </>);
 }
 export function MatchesPage() {
-  return <div class="container"><Header title="Матчи для волонтёров" back="/football" /><p class="muted small on-bg">Откройте матч: информация, обучение, видео, тест, погода и прогноз. Архив прошедших — внизу списка.</p><MatchLists /></div>;
+  return <div class="container"><Header title="Матчи для волонтёров" back="/volunteer/football" /><p class="muted small on-bg">Откройте матч: информация, обучение, видео, тест, погода и прогноз. Архив прошедших — внизу списка.</p><MatchLists /></div>;
 }
 /** База данных тимлидеров: справочник позиций, постоянные позиции, заметки «что учесть» */
 export function LeadsPage() {
@@ -580,15 +580,15 @@ export function LeadsPage() {
   const [tab, setTab] = useState('handbook'), [pos, setPos] = useState('');
   const pr = useAsync(() => (org ? api('/api/football/admin/positions?lite=1').then((x) => x.items.map((p) => [p.id, p.title])) : Promise.resolve(null)), [org]);
   if (r.loading) return <Loading />;
-  if (r.data && !r.data.lead) return <div class="container"><Header title="База данных тимлидеров" back="/football" /><Empty>Раздел открыт тимлидерам, супервайзерам и организаторам.</Empty></div>;
+  if (r.data && !r.data.lead) return <div class="container"><Header title="База данных тимлидеров" back="/volunteer/football" /><Empty>Раздел открыт тимлидерам, супервайзерам и организаторам.</Empty></div>;
   const myPos = [...new Map((r.data?.mine || []).flatMap((m) => m.my || []).map((p) => [p.position_id, p.position])).entries()];
   const posOpts = pr.data || myPos;
   const T = [['handbook', 'Справочник позиций'], ...(org ? [['perm', 'Постоянные позиции']] : []), ...(notes ? [['notes', 'Что учесть на следующем матче']] : [])];
   return (
     <div class="container wide">
-      <Header title="База данных тимлидеров" back="/football" />
+      <Header title="База данных тимлидеров" back="/volunteer/football" />
       <p class="muted small on-bg">Скрипты, карты, фото и правила по позициям — то, что тимлидер держит под рукой на матче.{org ? ' Постоянные позиции тимлидеров и заметки после матчей — здесь же.' : ''}</p>
-      <p><a class="btn btn-secondary" href="#/football/matches"><Icon name="stadium" size={18} /> Матчи для тимлидеров</a></p>
+      <p><a class="btn btn-secondary" href="#/volunteer/football/matches"><Icon name="stadium" size={18} /> Матчи для тимлидеров</a></p>
       <div class="tabs scroll on-bg">{T.map(([k, t]) => <button key={k} class={tab === k ? 'active' : ''} onClick={() => setTab(k)}>{t}</button>)}</div>
       {tab === 'handbook' && <><Field label="Позиция"><select value={pos} onChange={(e) => setPos(e.target.value)}><option value="">Все позиции</option>{posOpts.map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></Field><Handbook pos={pos ? Number(pos) : null} key={pos} /></>}
       {tab === 'perm' && <AdminPerm />}

@@ -172,8 +172,32 @@ export function sourceNote(data, day, track, st) {
 
 const expanded = new WeakSet();
 /** Дни с флагом derive хранят только Космонавтов (I) и Ботаническую (II): остальные станции — по перегонным временам. Идемпотентно. */
+// ТЗ 06.12: компактный формат хранения и передачи (enc 'd1'): списки станций — разности соседних значений,
+// trips — по столбцам, время отправления — разностями. ≈ 4 раза меньше после gzip. Раскрывается на месте один раз.
+const delta = (a) => a.map((x, i) => (i ? x - a[i - 1] : x));
+const undelta = (a) => { const o = new Array(a.length); let s = 0; for (let i = 0; i < a.length; i++) o[i] = s = i ? s + a[i] : a[i]; return o; };
+export function encodeSchedule(data) {
+  if (!data?.days || data.enc) return data;
+  const out = { ...data, enc: 'd1', days: {} };
+  for (const [k, d] of Object.entries(data.days)) {
+    const nd = { ...d, I: {}, II: {} };
+    for (const tr of ['I', 'II']) for (const [st, a] of Object.entries(d[tr] || {})) nd[tr][st] = delta(a);
+    if (d.ops?.trips) { const t = d.ops.trips; const cols = [0, 1, 2, 3, 4, 5].map((c) => t.map((r) => r[c])); cols[4] = delta(cols[4]); nd.ops = { ...d.ops, trips: null, cols }; }
+    out.days[k] = nd;
+  }
+  return out;
+}
+export function decodeSchedule(data) {
+  if (!data?.days || data.enc !== 'd1') return data;
+  for (const d of Object.values(data.days)) {
+    for (const tr of ['I', 'II']) for (const st of Object.keys(d[tr] || {})) d[tr][st] = undelta(d[tr][st]);
+    if (d.ops?.cols) { const c = d.ops.cols; c[4] = undelta(c[4]); d.ops.trips = c[0].map((_, i) => c.map((col) => col[i])); delete d.ops.cols; }
+  }
+  delete data.enc; return data;
+}
 export function expandSchedule(data) {
   if (!data?.days || expanded.has(data)) return data;
+  decodeSchedule(data);
   for (const d of Object.values(data.days)) {
     if (!d?.derive) continue;
     for (const [tr, base] of [['I', 'kos'], ['II', 'bot']]) {
