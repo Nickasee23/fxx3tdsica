@@ -1,11 +1,11 @@
 // Фоновая музыка: один источник на весь сайт, громкость по умолчанию 5 %, выбор (вкл/выкл и громкость) запоминается на устройстве.
-// Автозапуск запрещён браузером → кнопка «Включить музыку». Пауза при учебном видео. Плавная смена трека.
+// При заходе и после окончания трека выбирается случайный из плейлиста, без повтора того же подряд (последний — в lk.music.last). Пауза при учебном видео. Плавная смена трека.
 // iPhone/iPad: у <audio> громкость только кнопками устройства (volume «только чтение») — для своих файлов громкость
 // регулируется через Web Audio (GainNode); если трек с другого домена — показываем подсказку про кнопки громкости.
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { Icon } from '../ui.jsx';
 import { activeHoliday } from './holiday-core.js';
-import { areaOf, pickPlaylist, embedOf, isAudioTrack, srcOf } from './music-core.js';
+import { areaOf, pickPlaylist, embedOf, isAudioTrack, srcOf, pickNextIndex } from './music-core.js';
 
 const KEY = 'lk.music';
 const prefs = () => { try { return JSON.parse(localStorage.getItem(KEY) || '{}'); } catch { return {}; } };
@@ -50,10 +50,10 @@ async function play() {
 }
 function load(i, autoplay) {
   const a = el(); idx = (i + list.length) % list.length;
-  const go = () => { a.src = srcOf(list[idx]); if (autoplay) play(); else emit(); };
+  const go = () => { const src = srcOf(list[idx]); a.src = src; savePrefs({ last: src }); if (autoplay) play(); else emit(); };
   if (!a.paused && a.src) fadeTo(0, 600, go); else go();
 }
-const next = () => list.length && load(idx + 1, true);
+const next = () => list.length && load(pickNextIndex(list, (list[idx] && srcOf(list[idx])) || audio?.src || prefs().last), true);
 /** Новый плейлист страницы: тот же трек продолжает звучать; иначе — плавная смена */
 function setList(tracks) {
   const audioT = tracks.filter(isAudioTrack);
@@ -61,7 +61,7 @@ function setList(tracks) {
   list = audioT;
   if (!list.length) { if (audio && !audio.paused) fadeTo(0, 600, () => audio.pause()); emit(); return; }
   if (same != null && same >= 0) { idx = same; if (audio.paused && prefs().on !== false && !byVideo) play(); return; }
-  load(0, prefs().on !== false);
+  load(pickNextIndex(list, prefs().last), prefs().on !== false);
 }
 // По умолчанию музыка включена. Браузеры запрещают автозапуск, поэтому звук стартует при первом жесте пользователя
 // (pointerdown / keydown / touchstart; touchend и click — запасные: Chrome и iOS засчитывают жест только на них).

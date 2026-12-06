@@ -28,3 +28,21 @@ export function embedOf(url) {
 // у загруженного файла сервер подставляет публичную ссылку в поле url (по media_id)
 export const isAudioTrack = (t) => t && (t.kind === 'file' ? t.media_id && t.url : t.kind === 'url' && t.url);
 export const srcOf = (t) => t.url;
+
+/** Случайный индекс трека из плейлиста. Тот же источник, что lastSrc, не повторяется, если треков больше одного. */
+export function pickNextIndex(tracks, lastSrc, getSrc = srcOf, rand = Math.random) {
+  const n = tracks.length;
+  if (!n) return -1;
+  if (n === 1) return 0;
+  const eq = (a, b) => {
+    if (!a || !b) return false;
+    if (a === b) return true;
+    try {
+      const base = (typeof location !== 'undefined' && location.href) ? location.href : 'https://x.invalid/';
+      return new URL(a, base).href === new URL(b, base).href;
+    } catch { return false; }
+  };
+  const pool = tracks.map((_, i) => i).filter((i) => !eq(getSrc(tracks[i]), lastSrc));
+  const use = pool.length ? pool : tracks.map((_, i) => i);
+  return use[Math.floor(rand() * use.length)];
+}
