@@ -61,7 +61,7 @@ const ares = () => import('./pages/AdminResets.jsx');
 const areg = () => import('./pages/AdminRegistry.jsx');
 const aset = () => import('./pages/AdminSettingsAll.jsx');
 const cpage = () => import('./pages/CustomPage.jsx');
-const L = (m, n) => lazy(m, n);
+const L = (m, n) => { const C = lazy(m, n); C.load = m; return C; };
 
 const ROUTES = [
   ['/', Home], ['/profile', L(prof, 'Profile')], ['/review', L(rev, 'ReviewPage')],
@@ -103,6 +103,11 @@ const parseHash = () => {
   return { path: path.replace(/\/$/, '') || '/', query: Object.fromEntries(new URLSearchParams(qs || '')) };
 };
 
+// Ускорение первого экрана: файл нужной страницы и реестр плиток запрашиваются сразу, не дожидаясь ответа «кто я» (/api/auth/me).
+// Сетевые запросы идут параллельно, а не друг за другом; если вход не выполнен — ответ просто не используется.
+try { const first = match(ROUTES, parseHash().path); first?.[0].load?.().catch(() => {}); } catch { /* не критично */ }
+const earlyRegistry = getToken() ? loadRegistry().catch(() => null) : null;
+
 export function App() {
   const [route, setRoute] = useState(parseHash());
   const [user, setUser] = useState(undefined);
@@ -127,7 +132,10 @@ export function App() {
   }, []);
 
   const reloadRegistry = () => loadRegistry().then(setRegistry).catch(() => {});
-  useEffect(() => { if (user) reloadRegistry(); else setRegistry(null); }, [user?.id]);
+  useEffect(() => {
+    if (!user) { setRegistry(null); return; }
+    if (earlyRegistry && !window.__regEarlyUsed) { window.__regEarlyUsed = 1; earlyRegistry.then((t) => (t ? setRegistry(t) : reloadRegistry())); } else reloadRegistry();
+  }, [user?.id]);
   useEffect(() => { if (settings) applyLook(user?.prefs || {}, settings.site || {}); }, [user?.prefs, settings]);
   useEffect(() => { if (settings) applyFavicon(settings); }, [settings?.favicon]);
   // Заголовок вкладки браузера — из той же настройки названия

@@ -14,4 +14,9 @@ for f in sorted(glob.glob(os.path.join(D, '*.jpg'))):
         out = os.path.join(D, f'w{w}', name)
         if not os.path.exists(out):
             im.convert('RGB').resize((w, round(H * w / W)), Image.LANCZOS).save(out, 'JPEG', quality=85, optimize=True, progressive=True, subsampling='4:2:0')
+# WebP-копии (исходник и все уменьшенные): srcset в web/src/lib/bgsrc.js ссылается на них
+for f in glob.glob(os.path.join(D, '**', '*.jpg'), recursive=True):
+    out = f[:-4] + '.webp'
+    if not os.path.exists(out):
+        Image.open(f).convert('RGB').save(out, 'WEBP', quality=80, method=6)
 print('const DIMS = ' + json.dumps(dims, separators=(',', ':')) + ';')

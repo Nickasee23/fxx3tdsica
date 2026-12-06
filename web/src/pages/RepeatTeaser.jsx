@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useState, useRef } from 'preact/hooks';
 import { api } from '../api.js';
 import { useApp } from '../app.jsx';
 import { Badge, Icon } from '../ui.jsx';
@@ -11,16 +11,21 @@ export function RepeatTeaser() {
   const { user } = useApp();
   const [d, setD] = useState(null), [open, setOpen] = useState(false);
   const metro = (user.sections || []).includes('metro');
+  const ref = useRef(null);
   useEffect(() => { if (metro) api('/api/metro/review').then(setD).catch(() => setD(null)); }, []);
-  if (!metro || !d || !d.available) return null;
+  // Пока ответ грузится, держим место под карточкой (высота запомнена с прошлого раза) — плитки ниже не «прыгают»
+  useEffect(() => { if (d) try { localStorage.setItem('lk.rtH', String(d.available ? Math.round(ref.current?.offsetHeight || 0) : 0)); } catch { /* ignore */ } }, [d]);
+  if (!metro) return null;
+  if (!d) { let h = 0; try { h = Number(localStorage.getItem('lk.rtH')) || 0; } catch { /* ignore */ } return h ? <div style={{ minHeight: (h + 18) + 'px' }} aria-hidden="true" /> : null; }
+  if (!d.available) return null;
   if (d.empty) return (
-    <div class="repeat-teaser glass"><div class="repeat-label">{d.label}</div><div class="repeat-title">{d.message}</div>
+    <div class="repeat-teaser glass" ref={ref}><div class="repeat-label">{d.label}</div><div class="repeat-title">{d.message}</div>
       {d.owner_reason && <div class="small muted">{d.owner_reason} <a href={`#${d.editor_link}`}>Открыть редактор</a></div>}</div>
   );
   const c = d.card, p = d.progress;
   // Спокойная компактная полоса (ТЗ 29.11, стр. 4): маленькая обложка, тема и «Открыть»; подробности — по нажатию
   return (
-    <div class={`repeat-strip ${open ? 'open' : ''}`}>
+    <div class={`repeat-strip ${open ? 'open' : ''}`} ref={ref}>
       <button class="rs-main" onClick={() => setOpen(!open)} aria-expanded={open}>
         <span class="rs-cover" style={c.cover_url ? { backgroundImage: `url(${c.cover_url})` } : null}>{!c.cover_url && <Icon name={FMT_ICON[c.format] || 'doc'} size={18} />}</span>
         <span class="rs-text"><span class="rs-label">{d.label}</span><span class="rs-title">{c.title}</span></span>

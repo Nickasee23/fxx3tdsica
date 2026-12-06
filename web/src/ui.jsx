@@ -250,7 +250,7 @@ export function ActiveFilters({ items, onReset }) {
 export function SectionBg({ url, mobileUrl }) {
   if (!url && !mobileUrl) return <div class="page-bg page-bg-plain" />;
   const mb = bgSrc(mobileUrl), db = bgSrc(url || mobileUrl);
-  return (<div class="page-bg"><picture>{mobileUrl && <source media="(max-width: 700px)" srcSet={mb.srcSet || mobileUrl} sizes={mb.sizes} />}<img src={url || mobileUrl} srcSet={db.srcSet} sizes={db.sizes} alt="" decoding="async" /></picture><div class="page-bg-dim" /></div>);
+  return (<div class="page-bg"><picture>{mobileUrl && <source media="(max-width: 700px)" srcSet={mb.srcSet || mobileUrl} sizes={mb.sizes} />}<img src={url || mobileUrl} srcSet={db.srcSet} sizes={db.sizes} alt="" decoding="async" fetchpriority="low" /></picture><div class="page-bg-dim" /></div>);
 }
 export const Bg = SectionBg;
 
