@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { authRoutes } from './auth.js';
+import { authRoutes, requireAuth } from './auth.js';
 import { adminRoutes, settingsPublic } from './admin.js';
 import { mediaRoutes } from './media.js';
 import { metroRoutes } from './metro.js';
@@ -49,6 +49,8 @@ app.route('/api/admin/nodes', nodeAdminRoutes);
 app.route('/api/admin', adminRoutes);
 app.route('/api/nodes', nodeRoutes);
 app.route('/api/media', mediaRoutes);
+// «Проект Тьма»: пока только главный администратор (владелец); остальным — 404, чтобы раздел не светился
+app.get('/api/dark', requireAuth(), (c) => (c.get('user').is_owner ? c.json({ title: 'Проект Тьма' }) : c.json({ error: 'Не найдено' }, 404)));
 app.route('/api/metro/admin/schedule', scheduleAdmin); // ТЗ-2: версии расписания
 app.route('/api/metro/schedule', schedule);
 app.route('/api/metro/admin/work', metroWorkAdmin); // до metroRoutes: свои проверки прав (pay.view без раздела метро)

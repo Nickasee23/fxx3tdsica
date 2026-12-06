@@ -9,8 +9,9 @@ import { monthTotals, fmtH, fmtTabel, fmtHM0, clock } from '../lib/shifts-core.j
 import { holidaySet } from '../lib/workcal.js';
 import { EVENING_RULE, SENIOR_IN_DEFAULT } from '../lib/pay-core.js';
 import { FeedbackButton } from '../lib/feedback.jsx';
-import { extraScenario, extraShiftHours, slipStatus, SLIP_STATUS } from '../lib/pay-extra.js';
-import { slipDiff, computeMonth, rub, computeAdvance, fmtRub, quarterOf, hourlyRate, seniorityOn, classOn, PAY_DEFAULTS, SENIORITY_SCALE, MANUAL_KINDS } from '../lib/payroll.js';
+import { variantsFor, DAY_LABEL } from '../lib/shifts-core.js';
+import { extraScenario, extraShiftHours, templateExtra, slipStatus, SLIP_STATUS } from '../lib/pay-extra.js';
+import { FORMULA_VERSION, slipDiff, computeMonth, rub, computeAdvance, fmtRub, quarterOf, hourlyRate, seniorityOn, classOn, PAY_DEFAULTS, SENIORITY_SCALE, MANUAL_KINDS } from '../lib/payroll.js';
 
 const ekbToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Yekaterinburg' }).format(new Date());
 const shiftMonth = (ym, d) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + d, 1)).toISOString().slice(0, 7); };
@@ -41,6 +42,7 @@ export function PayPage({ extra: extraFocus = false } = {}) {
   const cal = useAsync(() => api(`/api/metro/work/calendar/${year}`), [year]);
   // список машинистов не блокирует страницу (ошибка/задержка не держат «Загрузка…»)
   const users = useAsync(() => api('/api/metro/admin/work/pay/users').catch(() => ({ items: [] })), []);
+  const snap = useAsync(() => api(`/api/metro/work/pay/snapshot?m=${ym}${q}`).catch(() => ({ closed: false, current: null, history: [], snapshot: null })), [ym, uid]);
   useEffect(() => { setSlip(null); setProf(null); }, [ym, uid]);
   const totals = useMemo(() => {
     if (!m.data) return null;
@@ -54,13 +56,17 @@ export function PayPage({ extra: extraFocus = false } = {}) {
   const q2 = useAsync(() => (qEnd ? api(`/api/metro/work/shifts/month?m=${qm[1]}${q}`) : Promise.resolve(null)), [ym, uid]);
   const err = m.error || p.error;
   if (err) return <div class="container"><Header title="Расчёт зарплаты" back="/metro" /><ErrorBox error={err} /></div>;
-  if (!totals || !p.data) return <Loading />;
-  const P = prof ?? p.data.profile ?? {}, S = slip ?? p.data.slip ?? {};
+  if (!totals || !p.data || snap.loading) return <Loading />;
+  // закрытый месяц показывается из снимка (правила на момент закрытия); новые и открытые — по актуальным данным и формулам
+  const SNAP = snap.data?.closed ? snap.data.snapshot : null;
+  const P = SNAP ? (SNAP.profile || {}) : (prof ?? p.data.profile ?? {});
+  const S0 = slip ?? p.data.slip ?? {};
+  const S = SNAP ? { ...(SNAP.slip || {}), ...Object.fromEntries(Object.entries(S0).filter(([k]) => /^q_/.test(k))) } : S0;
   const C = cal.data || { status: 'missing', message: cal.loading ? 'Загружаю официальную норму…' : (cal.error?.message || 'Официальная норма за выбранный год ещё не получена'), year };
-  const setS = (k, v) => setSlip({ ...S, [k]: v });
+  const setS = (k, v) => { if (SNAP && !/^q_/.test(k)) return; setSlip({ ...S, [k]: v }); };
   const mi = Number(ym.slice(5)) - 1;
-  const quarterNorm = C.quarters ? C.quarters[Math.ceil((mi + 1) / 3) - 1] : null, monthNorm = C.months ? C.months[mi].norm : null;
-  const tariff = tariffOn(P, ym);
+  const quarterNorm = SNAP ? SNAP.input.quarterNorm : C.quarters ? C.quarters[Math.ceil((mi + 1) / 3) - 1] : null, monthNorm = SNAP ? SNAP.input.monthNorm : C.months ? C.months[mi].norm : null;
+  const tariff = SNAP ? SNAP.input.tariff : tariffOn(P, ym);
   // табель квартала: прошлые месяцы квартала по их записям + текущий
   const qTab = (r) => (r?.data ? monthTotals(r.data.month, r.data.entries, PAY_OPTS(holidaySet(r.data.calendar, [year - 1, year, year + 1]))).tabel : null);
   const qTabs = qEnd ? [qTab(q1), qTab(q2)] : [];
@@ -71,10 +77,16 @@ export function PayPage({ extra: extraFocus = false } = {}) {
     confirmed: { overtime_hours: num(S.ot_hours), overtime: [num(S.ot1), num(S.ot2)].filter((x) => x), seniority: num(S.seniority), bonus_adjust: num(S.bonus_adjust), bonus_cut_pct: num(S.bonus_cut_pct), bonus_adjust_note: S.bonus_adjust_note, ndfl: num(S.ndfl), extra: (S.extra || []).map((x) => ({ ...x, amount: num(x.amount) })) },
     senior_in: { ...SENIOR_IN_DEFAULT, ...(p.data.rules?.senior_in || {}) }, ytd: S.ytd_income_prev != null && S.ytd_income_prev !== '' ? { income_prev: num(S.ytd_income_prev), ndfl_prev: num(S.ytd_ndfl_prev) } : null, overtime_auto: otAuto, bonus_overtime: !!S.bonus_ot, paid: { advance: num(S.advance), interim: (S.interim || []).map((x) => ({ ...x, amount: num(x.amount) })) },
   };
-  const R = computeMonth(input), A = quarterNorm ? computeAdvance(input) : null;
+  const R = SNAP ? SNAP.result : computeMonth(input), A = !SNAP && quarterNorm ? computeAdvance(input) : null;
   const sen = seniorityOn(P, ym + '-15'), cls = classOn(P, ym + '-15');
   const SD = slipDiff(R, S), flags = { overtime_auto: R.lines.some((l) => l.auto), ytd: R.withholding?.ndfl_method === 'ytd', senior: R.lines.some((l) => l.code === 'senior'), hours_manual: Object.values(ov).some((x) => x != null), bonus_ot: !!S.bonus_ot };
   const [hint, setHint] = useState(null);
+  const [photo, setPhoto] = useState(false);
+  const applyPhoto = ({ fields, extra }) => {
+    const f = Object.fromEntries(Object.entries(fields).filter(([k]) => !SNAP || /^q_/.test(k)));
+    const ex = SNAP ? S.extra || [] : [...(S.extra || []).filter((x) => !extra.some((y) => y.code === x.code)), ...extra];
+    setSlip({ ...S, ...f, ...(SNAP ? {} : { extra: ex }) }); toast('Значения внесены в сверку — проверьте и нажмите «Сохранить месяц»');
+  };
   // ИИ-пояснение: только при расхождении, с задержкой после ввода; результат кэшируется на сервере
   useEffect(() => {
     setHint(null);
@@ -82,6 +94,20 @@ export function PayPage({ extra: extraFocus = false } = {}) {
     const t = setTimeout(() => { api('/api/metro/work/pay/hint', { method: 'POST', body: { month: ym, diffs: SD.diffs.map(({ code, site, slip, hours }) => ({ code, site, slip, hours })), flags } }).then((r) => setHint(r?.text || null)).catch(() => {}); }, 1500);
     return () => clearTimeout(t);
   }, [SD.key, ym]);
+  const nowM = ekbToday().slice(0, 7), canClose = !SNAP && ym < nowM && !R.error;
+  const closeMonth = async () => {
+    if (!confirm('Закрыть месяц? Расчёт сохранится как снимок и больше не будет пересчитываться при изменении тарифа и формул. Открыть заново можно в любой момент.')) return;
+    try {
+      const slipNoQ = Object.fromEntries(Object.entries(S).filter(([k]) => !/^q_/.test(k)));
+      await api('/api/metro/work/pay/close' + (uid ? '?user_id=' + uid : ''), { method: 'POST', body: { month: ym, snapshot: { input: { ...input, profile: null }, result: R, slip: slipNoQ, profile: P, norms: { monthNorm, quarterNorm }, formula_version: FORMULA_VERSION } } });
+      toast('Месяц закрыт, снимок сохранён'); snap.reload();
+    } catch (e) { toast(e.message, 'err'); }
+  };
+  const reopenMonth = async () => {
+    const note = prompt('Почему открываете месяц заново? (необязательно)', '');
+    if (note === null) return;
+    try { await api('/api/metro/work/pay/reopen' + (uid ? '?user_id=' + uid : ''), { method: 'POST', body: { month: ym, note } }); toast('Месяц открыт: расчёт снова по актуальным правилам'); snap.reload(); } catch (e) { toast(e.message, 'err'); }
+  };
   const save = async (kind) => {
     try {
       if (kind === 'slip') await api('/api/metro/work/pay/slip' + (uid ? '?user_id=' + uid : ''), { method: 'PUT', body: { month: ym, lines: S } });
@@ -102,6 +128,7 @@ export function PayPage({ extra: extraFocus = false } = {}) {
       <Header title={'Расчёт зарплаты'} back="/metro" right={<UserPick uid={uid} setUid={setUid} users={users} />} />
       <div class="month-nav"><button class="icon-btn" aria-label="Предыдущий месяц" onClick={() => setYm(shiftMonth(ym, -1))}>‹</button><b>{monthName(ym)}</b><button class="icon-btn" aria-label="Следующий месяц" onClick={() => setYm(shiftMonth(ym, 1))}>›</button><div class="grow" /><a class="btn btn-secondary" href={`#/metro/shifts?m=${ym}`}><Icon name="calendar" size={18} /> Смены</a></div>
 
+      <SnapBanner snap={snap.data} closed={!!SNAP} canClose={canClose} onClose={closeMonth} onReopen={reopenMonth} fmtD={fmtD} />
       <Card>
         <div class="row wrap"><h3 class="grow" style="margin:0">Норма и ставка</h3>{C.status === 'missing' ? <Badge tone="orange">Норма не получена</Badge> : C.draft_newer ? <Badge tone="orange">Есть непроверенная версия календаря</Badge> : <Badge tone="green">Официальная норма</Badge>}</div>
         {C.status === 'missing' ? <p class="warn small">{C.message}. Табель сохраняется, расчёт появится после получения нормы.</p> : <>
@@ -117,7 +144,7 @@ export function PayPage({ extra: extraFocus = false } = {}) {
         </>}
       </Card>
 
-      <Card>
+      <fieldset class="lockset" disabled={!!SNAP}><Card>
         <div class="row wrap"><h3 class="grow" style="margin:0">Мои данные</h3><a class="btn btn-ghost" href="#/metro/cabinet">Изменить в личном кабинете</a><Btn kind="secondary" onClick={() => setEdit(!edit)}>{edit ? 'Свернуть' : 'Изменить'}</Btn></div>
         <div class="kv small"><span>Стаж: <b>{sen.years != null ? `${sen.years} полн. лет` : 'не указан'}</b></span><span>Выслуга: <b>{sen.pct} %</b> <span class="muted">({sen.basis})</span></span><span>Класс: <b>{cls.cls ? `${cls.cls}-й (${cls.pct} %)` : 'не указан'}</b></span><span>Профсоюз: <b>{P.union_member === true ? 'да' : P.union_member === false ? 'нет' : 'не указан (взнос не удерживается)'}</b></span><span>Старший машинист: <b>{(P.senior_history || []).filter((x) => x.from).length ? (P.senior_history || []).filter((x) => x.from).map((x) => `с ${fmtD(x.from)}${x.to ? ' по ' + fmtD(x.to) : ''}`).join('; ') : 'нет'}</b></span></div>
         {edit && <div class="pay-prof">
@@ -133,9 +160,9 @@ export function PayPage({ extra: extraFocus = false } = {}) {
           <details class="small"><summary>Шкала выслуги</summary><ul>{[{ label: 'Молодой специалист', pct: 10 }, ...SENIORITY_SCALE.slice().reverse()].map((s) => <li key={s.label}>{s.label} — {s.pct} %</li>)}</ul></details>
           <Btn onClick={() => save('profile')}>Сохранить мои данные</Btn>
         </div>}
-      </Card>
+      </Card></fieldset>
 
-      <Card>
+      {SNAP ? <Card><h3 style="margin-top:0">Часы за месяц (из снимка)</h3><div class="kv small"><span>Табельные: <b>{h3(R.hours?.tabel)}</b></span><span>Ночные: <b>{h3(R.hours?.night)}</b></span><span>Вечерние: <b>{h3(R.hours?.evening)}</b></span><span>Разрывные: <b>{h3(R.hours?.split)}</b></span></div></Card> : <fieldset class="lockset">      <Card>
         <h3 style="margin-top:0">Часы за месяц</h3>
         {Object.keys(totals.absences || {}).length > 0 && <div class="small">Отсутствия (часов не дают): {Object.values(totals.absences).map((a) => `${a.title} — ${a.n} дн.`).join(' · ')}{totals.absences.unpaid ? ' · без сохранения зарплаты не оплачивается' : ''}</div>}
         <div class="table-scroll"><table class="table"><thead><tr><th>Категория</th><th>По сменам</th><th>Ручная правка</th></tr></thead><tbody>
@@ -147,10 +174,10 @@ export function PayPage({ extra: extraFocus = false } = {}) {
         {qEnd && <p class="small">Сверхурочные за квартал: {otAuto ? <>табель квартала <b>{h3(otAuto.quarter_tabel)}</b> − норма <b>{quarterNorm}</b> = <b>{h3(otAuto.hours)} ч</b> (рассчитано автоматически; часы или суммы из квитка — только для уточнения)</> : 'считаю по табелю квартала…'}</p>}
         {(totals.tabelLegacy > 0 || totals.tabelMissing > 0) && <p class="small warn">{totals.tabelLegacy ? `${totals.tabelLegacy} смен(ы) введены до обновления — «По прежнему расчёту» (оплачиваемые часы). ` : ''}{totals.tabelMissing ? `${totals.tabelMissing} смен(ы) без «Часов в табель» — значение предварительное.` : ''}</p>}
         {totals.preliminary && <p class="small muted">Месяц заполнен не полностью ({totals.filled} из {totals.days}) — итог предварительный.</p>}
-      </Card>
+      </Card></fieldset>}
 
       {R.error ? <Card><p class="warn">{R.error}</p></Card> : <Card class="pay-table-card">
-        <div class="row"><h3 class="grow" style="margin-top:0">Начисления</h3><FeedbackButton kind="pay" refId={ym} compact fields={['Формула строки', 'Часы', 'Процент', 'Норма', 'Другое']} context={{ place: `Метрополитен → Расчёт зарплаты → ${ym}`, month: ym }} /></div>
+        <div class="row wrap"><h3 class="grow" style="margin-top:0">Начисления</h3><Btn kind="secondary" onClick={() => setPhoto(true)}>Загрузить фото листка</Btn><FeedbackButton kind="pay" refId={ym} compact fields={['Формула строки', 'Часы', 'Процент', 'Норма', 'Другое']} context={{ place: `Метрополитен → Расчёт зарплаты → ${ym}`, month: ym }} /></div>
         <div class="table-scroll"><table class="table pay-table">
           <thead><tr><th>Вид</th><th>Начисление</th><th>Часы</th><th>Рассчитано</th><th>По квитку</th><th>Разница</th></tr></thead>
           <tbody>{R.lines.map((l) => { const qv = num(S[QK(l.code)]); const diff = qv != null ? Math.round((qv - l.amount) * 100) / 100 : null; return [
@@ -172,7 +199,7 @@ export function PayPage({ extra: extraFocus = false } = {}) {
             </td></tr>]; })}</tbody>
           <tfoot><tr><td colSpan={3}><b>Начислено</b></td><td><b>{fmtRub(R.accrued)}</b></td><td colSpan={2} /></tr></tfoot>
         </table></div>
-        <details class="small" open={!!(S.ot1 || S.seniority || S.bonus_adjust || S.bonus_cut_pct || (S.extra || []).length)}><summary>Необязательные уточнения и прочие начисления</summary>
+        <fieldset class="lockset" disabled={!!SNAP}><details class="small" open={!!(S.ot1 || S.seniority || S.bonus_adjust || S.bonus_cut_pct || (S.extra || []).length)}><summary>Необязательные уточнения и прочие начисления</summary>
           <p class="small muted">Оклад, доплаты, выслуга, сверхурочные, премия, РК, НДФЛ и профвзнос считаются сами. Здесь — только отпуск и больничный (формулы среднего нет) или замена суммы, если она в квитке другая.</p>
           <div class="pay-prof">
             <Field label="Сверхурочные, часы" hint={otAuto ? `Автоматически: ${h3(otAuto.hours)} ч` : 'Пусто — считается автоматически в последнем месяце квартала'}><NumIn value={S.ot_hours} label="Сверхурочные часы" ph={otAuto ? h3(otAuto.hours) : 'Авто'} onInput={(v) => setS('ot_hours', v)} /></Field>
@@ -186,16 +213,24 @@ export function PayPage({ extra: extraFocus = false } = {}) {
             <div class="row wrap" style="gap:6px;grid-column:1/-1">{MANUAL_KINDS.map((k) => <Btn key={k.code} kind="ghost" onClick={() => setS('extra', [...(S.extra || []), { code: k.code, title: k.title, amount: '', district: false, union: false }])}>+ {k.code} · {k.title}</Btn>)}</div>
             <HistoryEdit title="Прочие начисления — не рассчитываются автоматически (отпуск, больничный, донорские и т. п.)" rows={S.extra || []} cols={[['code', 'Вид', 'text'], ['title', 'Название', 'text'], ['amount', 'Сумма, ₽', 'num'], ['district', 'РК', 'bool'], ['union', 'В базу профвзноса', 'bool']]} onChange={(v) => setS('extra', v)} />
           </div>
-        </details>
+        </details></fieldset>
       </Card>}
 
+      {!R.error && <Card class="slip-totals"><b>Итоги по листку</b>
+        <div class="row wrap small" style="gap:10px;align-items:flex-end;margin-top:6px">
+          <Field label={`Начислено по листку (по расчёту ${fmtRub(R.accrued)})`}><NumIn value={S.q_accrued} label="Начислено по листку" onInput={(v) => setS('q_accrued', v)} /></Field>
+          <Field label={`Выплачено по листку (по расчёту ${fmtRub(rub(R.accrued - (R.withholding?.total || 0)))})`}><NumIn value={S.q_paid} label="Выплачено по листку" onInput={(v) => setS('q_paid', v)} /></Field>
+        </div>
+        {num(S.q_accrued) != null && <div class="small">Начислено: {Math.abs(num(S.q_accrued) - R.accrued) < 0.01 ? 'Совпало' : `Есть расхождение ${fmtRub(rub(num(S.q_accrued) - R.accrued))}`}</div>}
+        {num(S.q_paid) != null && <div class="small">Выплачено: {Math.abs(num(S.q_paid) - (R.accrued - (R.withholding?.total || 0))) < 0.01 ? 'Совпало' : `Есть расхождение ${fmtRub(rub(num(S.q_paid) - (R.accrued - (R.withholding?.total || 0))))} (аванс и выплаты вносятся ниже)`}</div>}
+      </Card>}
       {SD.diffs.length > 0 && <Card class="slip-diff"><b>Расхождение с расчётным листком</b>
         <table class="table small"><thead><tr><th>Строка</th><th>По расчёту</th><th>По листку</th><th>Разница</th><th>Статус</th></tr></thead><tbody>{SD.diffs.map((x) => { const ln = R.lines.find((l) => l.code === x.code); const st = x.code === 'ndfl' ? 'diff' : slipStatus(ln, x.slip); return <tr key={x.code}><td>{x.code} · {x.title}{ln?.formula ? <div class="muted">{ln.formula}</div> : null}</td><td>{fmtRub(x.site)}</td><td>{fmtRub(x.slip)}</td><td class="warn-text">{x.diff > 0 ? '+' : ''}{fmtRub(x.diff)}</td><td>{SLIP_STATUS[st] || SLIP_STATUS.unclear}</td></tr>; })}</tbody></table>
         <div class="small muted">Совпавшие строки: {SD.matched} · Снижение премии: {R.bonus?.cut_pct ? `${R.bonus.cut_pct} %` : 'нет'}{S.bonus_adjust ? ` · корректировка ${fmtRub(num(S.bonus_adjust))}${S.bonus_adjust_note ? ' — ' + S.bonus_adjust_note : ''}` : ''}</div>
         {SD.hints.length > 0 && <ul class="small">{SD.hints.map((h) => <li key={h}>{h}</li>)}</ul>}
         {hint && <div class="small ai-hint"><b>Подсказка ИИ:</b> {hint}<div class="muted">Предположение, а не вывод — проверьте по листку.</div></div>}</Card>}
-      {!R.error && <ExtraShift input={input} focus={extraFocus} night={m.data?.night} evening={EVENING} />}
-      {!R.error && <Card>
+      {!R.error && !SNAP && <ExtraShift input={input} focus={extraFocus} night={m.data?.night} evening={EVENING} entries={m.data.entries} opts={PAY_OPTS(holidaySet(m.data.calendar, [year - 1, year, year + 1]))} uid={uid} />}
+      {!R.error && <fieldset class="lockset" disabled={!!SNAP}><Card>
         <h3 style="margin-top:0">Удержания и к выплате</h3>
         <div class="table-scroll"><table class="table"><tbody>
           <tr><td>НДФЛ 13 % <span class="small muted">(15 % с дохода за год свыше 2,4 млн ₽ — при расчёте нарастающим итогом)</span>{R.withholding.ndfl_high ? <Badge tone="orange">доход за год выше 2,4 млн — часть по 15 %</Badge> : null}{R.withholding.ndfl_actual ? ' (фактически удержанный)' : ' (расчётно, до рубля)'}</td><td>{fmtRub(R.withholding.ndfl)}</td><td><NumIn value={S.ndfl} label="НДФЛ по квитку" ph="Фактический НДФЛ" onInput={(v) => setS('ndfl', v)} /></td></tr>
@@ -210,7 +245,8 @@ export function PayPage({ extra: extraFocus = false } = {}) {
         <HistoryEdit title="Межрасчётные выплаты" rows={S.interim || []} cols={[['title', 'Название', 'text'], ['amount', 'Сумма, ₽', 'num']]} onChange={(v) => setS('interim', v)} />
         {A && !A.error && <details class="small"><summary>Ожидаемый аванс за 1–15 число: {fmtRub(A.expected)}</summary>
           <div>Часы 1–15: {h3(A.hours)} · начислено {fmtRub(A.accrued)} (с РК {fmtRub(A.district)}) · НДФЛ {fmtRub(A.ndfl)} · профвзнос {fmtRub(A.union)}. Премия и выслуга в аванс не входят.</div></details>}
-      </Card>}
+      </Card></fieldset>}
+      {photo && <LazySlipPhoto ym={ym} uid={uid} onApply={applyPhoto} onClose={() => setPhoto(false)} />}
       <div class="row wrap" style="gap:8px;margin:10px 0"><Btn disabled={!slip} onClick={() => save('slip')}>Сохранить месяц</Btn><span class="small muted">Ручные правки часов, суммы квитка и галочка премии хранятся по месяцу.</span></div>
       <p class="small muted"><a href={`#/metro/pay-legacy?m=${ym}`}>Прежний конструктор формул</a></p>
     </div>
@@ -218,24 +254,37 @@ export function PayPage({ extra: extraFocus = false } = {}) {
 }
 
 // ТЗ 06.12, стр. 8: «На сколько изменится зарплата, если выйти в выходной» — месяц считается дважды, табель не меняется
-function ExtraShift({ input, focus, night, evening }) {
+function ExtraShift({ input, focus, night, evening, entries, opts, uid }) {
   const [d, setD] = useState({ date: '', start: '', end: '', hours: '' });
+  const [code, setCode] = useState(''), [varId, setVarId] = useState('');
+  const tp = useAsync(() => api('/api/metro/work/shifts/templates' + (uid ? '?user_id=' + uid : '')).catch(() => ({ items: [] })), [uid]);
+  const items = (tp.data?.items || []).filter((t) => t.status !== 'draft');
+  const codes = [...new Set(items.map((t) => String(t.code)))].sort();
+  const vars = code && d.date ? variantsFor(items, code.trim(), d.date, opts.holidays) : [];
+  const tpl = vars.find((t) => String(t.id) === varId) || vars[0] || null;
+  const T = tpl ? templateExtra(input.month, entries, tpl, d.date, opts) : null;
   const ref = useRef(null);
   useEffect(() => { if (focus && ref.current) ref.current.scrollIntoView({ block: 'start' }); }, [focus]);
-  const h = d.date ? extraShiftHours(d, { night: night || undefined, evening }) : null;
-  const inMonth = d.date && d.date.slice(0, 7) === input.month;
-  const res = h && !h.error && inMonth ? extraScenario(computeMonth, input, { date: d.date, tabel: h.tabel, night: h.night, evening: h.evening }) : null;
+  const h = !T && d.date ? extraShiftHours(d, { night: night || undefined, evening }) : null;
+  const inMonth = T ? T.inMonth : d.date && d.date.slice(0, 7) === input.month;
+  const res = T ? (T.inMonth ? extraScenario(computeMonth, input, T.day) : null) : h && !h.error && inMonth ? extraScenario(computeMonth, input, { date: d.date, tabel: h.tabel, night: h.night, evening: h.evening }) : null;
   const row = (t, k, f = fmtRub) => <tr key={k}><td>{t}</td><td>{f(res.now[k])}</td><td>{f(res.with[k])}</td><td><b>{res.diff[k] > 0 ? '+' : ''}{f(res.diff[k])}</b></td></tr>;
   return (<Card><div ref={ref} id="extra" />
     <h3 style="margin-top:0">Дополнительная смена (прогноз)</h3>
     <p class="small muted">Выберите свой выходной и время смены — месяц пересчитается дважды: по текущему графику и со сменой. В табель ничего не записывается.</p>
     <div class="row wrap" style="gap:8px;align-items:flex-end">
-      <Field label="Дата выходного"><input type="date" value={d.date} min={input.month + '-01'} max={input.month + '-31'} onInput={(e) => setD({ ...d, date: e.target.value })} /></Field>
+      <Field label="Дата выходного"><input type="date" value={d.date} onInput={(e) => setD({ ...d, date: e.target.value })} /></Field>
+      <Field label="Смена из каталога (код)"><input list="extra-codes" placeholder="например 141" value={code} onInput={(e) => { setCode(e.target.value); setVarId(''); }} /><datalist id="extra-codes">{codes.map((c) => <option key={c} value={c} />)}</datalist></Field>
+      {vars.length > 1 && <Field label="Вариант раскладки"><select value={String(tpl?.id || '')} onChange={(e) => setVarId(e.target.value)}>{vars.map((t) => <option key={t.id} value={String(t.id)}>{t.title || t.code} · {(t.days || []).map((x) => DAY_LABEL[x] || x).join(', ')}</option>)}</select></Field>}
       <Field label="Начало"><input placeholder="ЧЧ:ММ" value={d.start} onInput={(e) => setD({ ...d, start: e.target.value })} /></Field>
       <Field label="Конец"><input placeholder="ЧЧ:ММ" value={d.end} onInput={(e) => setD({ ...d, end: e.target.value })} /></Field>
       <Field label="или часы"><input inputMode="decimal" value={d.hours} onInput={(e) => setD({ ...d, hours: e.target.value })} /></Field>
     </div>
-    {d.date && !inMonth && <p class="warn small">Дата вне выбранного месяца — переключите месяц вверху страницы.</p>}
+    {code && d.date && !tpl && !tp.loading && <p class="warn small">Для кода «{code}» нет подходящей раскладки на эту дату — проверьте код и дату или введите время вручную.</p>}
+    {T && <div class="small" style="margin:6px 0"><p style="margin:0">Табельные {h3(T.paidHours)} ч{T.splitHours > 0 ? ` · разрыв внутри смены ${h3(T.splitHours)} ч` : ''} · ночные {h3(T.shift.night / 60)} · вечерние {h3(T.shift.evening / 60)}{T.shift.holiday ? ` · праздничные ${h3(T.shift.holiday / 60)}` : ''} (подмены и отдыхи — по раскладке каталога).</p>
+      {T.crossesMonth && <p class="warn" style="margin:4px 0">Смена переходит через границу месяцев{T.crossesQuarter ? ' и кварталов' : ''}, часы разнесены по частям: {T.months.map((x) => `${x.month} — ${h3(x.work)} ч (ночных ${h3(x.night)}, вечерних ${h3(x.evening)})`).join('; ')}. Табель смены относится к месяцу даты начала.{T.crossesQuarter ? ' Квартальная норма и сверхурочные считаются отдельно по каждому кварталу.' : ''}</p>}
+      {!T.inMonth && <p class="warn" style="margin:4px 0">Эта смена не затрагивает {input.month} — переключите месяц вверху страницы.</p>}</div>}
+    {!T && d.date && !inMonth && <p class="warn small">Дата вне выбранного месяца — переключите месяц вверху страницы.</p>}
     {h?.error && <p class="warn small">{h.error}</p>}
     {h && !h.error && <p class="small">Табельные часы {h3(h.tabel)} · вечерние {h3(h.evening)} · ночные {h3(h.night)}{h.crossesMidnight ? ' · смена переходит через полночь' : ''}</p>}
     {res?.conflict && <p class="warn small">{res.conflict}</p>}
@@ -244,6 +293,29 @@ function ExtraShift({ input, focus, night, evening }) {
       {row('Часы', 'hours', (x) => h3(x) + ' ч')}{row('Начислено', 'accrued')}{row('Удержания', 'withheld')}{row('На руки', 'net')}</tbody></table></div>
       {res.lines.length > 0 && <details class="small"><summary>Вклад строк</summary><ul>{res.lines.map((l) => <li key={l.code}>{l.code} · {l.title}: {l.diff > 0 ? '+' : ''}{fmtRub(l.diff)}</li>)}</ul></details>}
       <p class="small muted">Личный выходной сам по себе отдельной надбавки не даёт (0 ₽); праздник, ручные настройки и подтверждённые сверхурочные — по действующим правилам.</p></>}
+  </Card>);
+}
+
+// Закрытие месяца: снимок расчёта, история версий, повторное открытие (сам сотрудник или главный администратор)
+let photoMod = null;
+function LazySlipPhoto(props) {
+  const [M, setM] = useState(() => photoMod);
+  useEffect(() => { if (!photoMod) import('./SlipPhoto.jsx').then((m) => { photoMod = m.default; setM(() => m.default); }); }, []);
+  return M ? <M {...props} /> : null;
+}
+function SnapBanner({ snap, closed, canClose, onClose, onReopen, fmtD }) {
+  const cur = snap?.current, hist = snap?.history || [];
+  if (!closed && !canClose && !hist.length) return null;
+  const when = (x) => (x ? fmtD(x.slice(0, 10)) : '');
+  return (<Card class={closed ? 'snap-closed' : ''}>
+    {closed ? <>
+      <div class="row wrap"><b class="grow">Месяц закрыт {when(cur?.closed_at)} · версия {cur?.version}</b><Btn kind="secondary" onClick={onReopen}>Открыть заново</Btn></div>
+      <p class="small muted" style="margin:6px 0 0">Показан снимок расчёта по правилам на день закрытия (формулы: {cur?.formula_version || '—'}). Он не пересчитывается при изменении тарифа, процентов и формул. Править можно только значения «по листку» для сверки.</p>
+    </> : <>
+      <div class="row wrap"><b class="grow">{cur?.status === 'reopened' ? `Месяц открыт заново ${when(cur.reopened_at)}` : 'Месяц ещё не закрыт'}</b>{canClose && <Btn onClick={onClose}>Закрыть месяц</Btn>}</div>
+      <p class="small muted" style="margin:6px 0 0">Открытый месяц считается по актуальным данным и формулам. Когда листок получен и всё сошлось — закройте месяц, и расчёт сохранится как снимок.</p>
+    </>}
+    {hist.length > 0 && <details class="small"><summary>История версий ({hist.length})</summary><ul>{hist.map((h) => <li key={h.version}>Версия {h.version}: закрыт {when(h.closed_at)}, начислено {fmtRub(h.accrued)}, к выплате {fmtRub(h.remainder)}{h.status === 'reopened' ? ` · открыт заново ${when(h.reopened_at)}${h.reopen_note ? ' — ' + h.reopen_note : ''}` : ' · действует'}</li>)}</ul></details>}
   </Card>);
 }
 

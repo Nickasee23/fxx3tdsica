@@ -63,6 +63,28 @@ function setList(tracks) {
   if (same != null && same >= 0) { idx = same; if (audio.paused && prefs().on !== false && !byVideo) play(); return; }
   load(0, prefs().on !== false);
 }
+// По умолчанию музыка включена. Браузеры запрещают автозапуск, поэтому звук стартует при первом жесте пользователя
+// (pointerdown / keydown / touchstart; touchend и click — запасные: Chrome и iOS засчитывают жест только на них).
+// Слушатели снимаются после первого успешного запуска. Если человек сам выключил музыку (prefs.on === false) — не включаем.
+// Один поток: если на странице играет видео, музыку не запускаем (она возобновится после видео); свои дорожки не дублируются.
+let armed = false;
+const GESTURES = ['pointerdown', 'keydown', 'touchstart', 'touchend', 'click'];
+function disarm() { if (!armed) return; armed = false; GESTURES.forEach((g) => window.removeEventListener(g, onGesture, true)); }
+async function onGesture(e) {
+  if (prefs().on === false) { disarm(); return; }
+  if (!list.length) return; // плейлист ещё не загружен — ждём следующего жеста
+  if (e.target?.closest?.('.music-dock')) return; // нажатие на сами кнопки музыки — решает кнопка
+  const a = el();
+  if (!a.paused) { disarm(); return; }
+  if ([...document.querySelectorAll('video, audio')].some((m) => m !== a && !m.paused && !m.ended)) { byVideo = true; return; }
+  if (!a.src) { a.src = srcOf(list[idx]); }
+  await play();
+  if (!a.paused) disarm();
+}
+export function armMusicAutostart() {
+  if (armed || typeof window === 'undefined' || prefs().on === false) return;
+  armed = true; GESTURES.forEach((g) => window.addEventListener(g, onGesture, { capture: true, passive: true }));
+}
 const PRESETS = [0, 5, 15, 30, 60, 100];
 
 export function MusicDock({ settings, path, authed, user }) {
@@ -85,14 +107,14 @@ export function MusicDock({ settings, path, authed, user }) {
   const pl = pickPlaylist(music, keys, area);
   window.__musicDef = (music?.volume_default ?? 5) / 100;
   const sig = pl.tracks.map((t) => srcOf(t) || t.url).join('|');
-  useEffect(() => { setList(pl.tracks); }, [sig]);
+  useEffect(() => { setList(pl.tracks); if (pl.tracks.length) armMusicAutostart(); }, [sig]);
   const embeds = pl.tracks.filter((t) => t.kind === 'yandex' || t.kind === 'youtube');
   if (!pl.tracks.length) return null;
   const a = audio, on = prefs().on !== false, playing = !!(a && !a.paused);
   const vol = Math.round(targetVol(window.__musicDef) * 100);
   const volOk = canSetVolume();
   const setV = (pct) => { const v = pct / 100; savePrefs({ vol: v }); if (a && !a.paused) { clearInterval(fadeT); setVol(v); } force((x) => x + 1); };
-  const turnOff = () => { savePrefs({ on: false }); blocked = false; if (a && !a.paused) fadeTo(0, 400, () => a.pause()); force((x) => x + 1); };
+  const turnOff = () => { savePrefs({ on: false }); disarm(); blocked = false; if (a && !a.paused) fadeTo(0, 400, () => a.pause()); force((x) => x + 1); };
   const turnOn = () => { savePrefs({ on: true }); if (list.length) { if (!a?.src) load(idx, true); else play(); } };
   return (
     <div class="music-dock" ref={box}>

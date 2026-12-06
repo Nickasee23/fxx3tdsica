@@ -12,6 +12,7 @@ import { DEFAULT_PAY, eveningRule } from '../../web/src/lib/pay-core.js';
 import { WORKCAL_DEFAULT } from '../../web/src/lib/workcal.js';
 import { parseTabel } from '../../web/src/lib/shifts-core.js';
 import { workCalendar } from './normcal.js';
+import { MAX_SENT, OCR_PROMPT, extractJson, cleanOcr, rowsFromText } from '../../web/src/lib/slip-ocr.js';
 
 const tplOut = (t) => ({ ...t, split_work: t.split_work == null ? (t.category === 'split' ? 1 : 0) : t.split_work, split_work_set: t.split_work != null, days: J(t.days, ['any']), segments: J(t.segments, []), breaks: J(t.breaks, []), extra: J(t.extra, []) });
 const setting = (c, key, def) => cached(c, 'set:' + key, async () => J((await c.env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first())?.value, def));
@@ -102,6 +103,34 @@ metroWork.put('/shifts/range', async (c) => {
 });
 // Подсказка по расхождению расчётного листка: детерминированная разница считается на клиенте, ИИ — только пояснение.
 // ИИ вызывается лишь при расхождении, результат кэшируется по содержимому (без имён и личных данных), в журнал ничего не пишется.
+// Распознавание фото расчётного листка (Workers AI, vision). Фото не сохраняется ни в D1, ни в KV, ни в кэше: оно живёт только
+// в памяти запроса. Лимит — число распознаваний в сутки на пользователя (счётчик ai_hint_usage с пометкой «ocr:»).
+const OCR_DAILY_LIMIT = 12;
+const OCR_MODELS = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/google/gemma-3-12b-it', '@cf/mistralai/mistral-small-3.1-24b-instruct'];
+metroWork.post('/pay/ocr', async (c) => {
+  const uid = targetUser(c); if (!uid) return deny(c);
+  if (!c.env.AI) return c.json({ error: 'Распознавание сейчас недоступно', code: 'no_ai' }, 503);
+  if (Number(c.req.header('content-length') || 0) > MAX_SENT + 2000) return c.json({ error: 'Фото слишком большое — сожмите его', code: 'too_big' }, 413);
+  const b = await c.req.json().catch(() => ({}));
+  const img = String(b.image || '');
+  if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img) || img.length > MAX_SENT) return c.json({ error: 'Нужен файл JPEG, PNG или WebP до 1 МБ после сжатия', code: 'bad_image' }, 400);
+  const day = 'ocr:' + new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
+  const used = await c.env.DB.prepare('INSERT INTO ai_hint_usage (user_id, day, n) VALUES (?,?,1) ON CONFLICT(user_id, day) DO UPDATE SET n=n+1 RETURNING n').bind(c.get('user').id, day).first();
+  if (used && used.n > OCR_DAILY_LIMIT) return c.json({ error: `Лимит распознаваний на сегодня исчерпан (${OCR_DAILY_LIMIT}). Введите значения вручную.`, code: 'limit' }, 429);
+  const models = c.req.query('model') && c.get('user').is_owner ? [c.req.query('model')] : OCR_MODELS;
+  const errs = [];
+  for (const model of models) {
+    try {
+      const r = await c.env.AI.run(model, { messages: [{ role: 'user', content: [{ type: 'text', text: OCR_PROMPT }, { type: 'image_url', image_url: { url: img } }] }], max_tokens: 1800, temperature: 0 });
+      const text = String(r?.response ?? r?.result?.response ?? r?.choices?.[0]?.message?.content ?? '').trim();
+      let cl = cleanOcr(extractJson(text));
+      if (!cl.rows.length) cl = { ...cl, rows: rowsFromText(text).slice(0, 60) };
+      if (!cl.rows.length && cl.accrued == null) { errs.push(model.split('/').pop() + ':empty'); continue; }
+      return c.json({ ...cl, engine: model.split('/').pop() });
+    } catch (e) { errs.push(model.split('/').pop() + ':' + String(e?.message || e).slice(0, 80)); }
+  }
+  return c.json({ error: 'Не удалось распознать фото. Сделайте снимок ровнее и светлее или введите значения вручную.', code: 'fail', tried: errs }, 502);
+});
 const HINT_DAILY_LIMIT = 30;
 metroWork.post('/pay/hint', async (c) => {
   const b = await c.req.json().catch(() => ({}));
@@ -254,22 +283,71 @@ metroWork.get('/cabinet', async (c) => {
   const y = c.req.query('year') || 'all';
   if (y !== 'all' && !/^\d{4}$/.test(y)) return c.json({ error: 'Год' }, 400);
   const [from, to] = y === 'all' ? ['0000-00-00', '9999-12-31'] : [`${Number(y) - 1}-12-31`, `${Number(y) + 1}-01-01`];
-  const [rows, slips, prof, range, cal0, pay] = await Promise.all([
+  const [rows, slips, prof, range, cal0, pay, snaps] = await Promise.all([
     c.env.DB.prepare('SELECT date, kind, template_id, data FROM shift_entries WHERE user_id=? AND date BETWEEN ? AND ? ORDER BY date LIMIT 4000').bind(uid, from, to).all(),
     c.env.DB.prepare('SELECT month, lines FROM payslips WHERE user_id=? AND month BETWEEN ? AND ? ORDER BY month').bind(uid, from.slice(0, 7), to.slice(0, 7)).all(),
     c.env.DB.prepare('SELECT data FROM pay_profiles WHERE user_id=?').bind(uid).first(),
     c.env.DB.prepare('SELECT MIN(date) first, MAX(date) last, COUNT(*) n FROM shift_entries WHERE user_id=?').bind(uid).first(),
     setting(c, 'work_calendar', WORKCAL_DEFAULT), setting(c, 'pay', DEFAULT_PAY),
+    c.env.DB.prepare("SELECT month, version, json_extract(data,'$.result.accrued') accrued FROM pay_snapshots s WHERE user_id=? AND status='closed' AND month BETWEEN ? AND ? AND version=(SELECT MAX(version) FROM pay_snapshots WHERE user_id=s.user_id AND month=s.month)").bind(uid, from.slice(0, 7), to.slice(0, 7)).all(),
   ]);
   c.header('Cache-Control', 'private, no-store');
-  return c.json({ user_id: uid, year: y, range, entries: rows.results.map((r) => ({ ...r, data: J(r.data, {}) })), slips: slips.results.map((r) => ({ month: r.month, lines: J(r.lines, {}) })), profile: J(prof?.data, {}), calendar: cal0, night: pay.night || DEFAULT_PAY.night, evening: eveningRule(pay) });
+  return c.json({ user_id: uid, year: y, range, entries: rows.results.map((r) => ({ ...r, data: J(r.data, {}) })), slips: slips.results.map((r) => ({ month: r.month, lines: J(r.lines, {}) })), closed: snaps.results, profile: J(prof?.data, {}), calendar: cal0, night: pay.night || DEFAULT_PAY.night, evening: eveningRule(pay) });
+});
+// ===== Снимки закрытых месяцев =====
+// Текущее состояние месяца = последняя версия сотрудника за месяц. closed → показывается снимок и расчёт не пересчитывается;
+// reopened (или снимков нет) → расчёт по актуальным данным и формулам. Закрывает и открывает сам сотрудник или главный администратор.
+const SNAP_MAX = 60000;
+const snapMeta = (r) => ({ version: r.version, status: r.status, formula_version: r.formula_version, closed_at: r.closed_at, reopened_at: r.reopened_at, reopen_note: r.reopen_note, accrued: r.accrued, remainder: r.remainder });
+const SNAP_COLS = "id, version, status, formula_version, closed_at, reopened_at, reopen_note, json_extract(data,'$.result.accrued') accrued, json_extract(data,'$.result.remainder') remainder";
+metroWork.get('/pay/snapshot', async (c) => {
+  const uid = targetUser(c); if (!uid) return deny(c);
+  const m = c.req.query('m'); if (!ymOk(m)) return c.json({ error: 'Месяц в формате ГГГГ-ММ' }, 400);
+  const rows = (await c.env.DB.prepare(`SELECT ${SNAP_COLS} FROM pay_snapshots WHERE user_id=? AND month=? ORDER BY version DESC LIMIT 50`).bind(uid, m).all()).results;
+  const last = rows[0];
+  let snapshot = null;
+  const ver = Number(c.req.query('version') || 0) || (last && last.status === 'closed' ? last.version : 0);
+  if (ver) { const r = await c.env.DB.prepare('SELECT data FROM pay_snapshots WHERE user_id=? AND month=? AND version=?').bind(uid, m, ver).first(); if (r) snapshot = { version: ver, ...J(r.data, {}) }; }
+  c.header('Cache-Control', 'private, no-store');
+  return c.json({ closed: !!last && last.status === 'closed', current: last ? snapMeta(last) : null, history: rows.map(snapMeta), snapshot });
+});
+metroWork.post('/pay/close', async (c) => {
+  const uid = targetUser(c); if (!uid) return deny(c);
+  const b = await c.req.json().catch(() => ({}));
+  if (!ymOk(b.month)) return c.json({ error: 'Месяц' }, 400);
+  const today = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
+  const [y, mo] = b.month.split('-').map(Number);
+  const end = new Date(Date.UTC(y, mo, 0)).toISOString().slice(0, 10);
+  if (end >= today) return c.json({ error: 'Закрыть можно только месяц, который уже закончился' }, 400);
+  const sn = b.snapshot;
+  if (!sn || typeof sn !== 'object' || !sn.input || !sn.result || !Array.isArray(sn.result.lines) || !Number.isFinite(sn.result.accrued) || sn.input.month !== b.month) return c.json({ error: 'Нет данных расчёта для снимка' }, 400);
+  const data = JSON.stringify({ input: sn.input, result: sn.result, slip: sn.slip || {}, profile: sn.profile || {}, norms: sn.norms || null });
+  if (data.length > SNAP_MAX) return c.json({ error: 'Снимок слишком большой' }, 413);
+  const last = await c.env.DB.prepare('SELECT version, status FROM pay_snapshots WHERE user_id=? AND month=? ORDER BY version DESC LIMIT 1').bind(uid, b.month).first();
+  if (last && last.status === 'closed') return c.json({ error: 'Месяц уже закрыт. Откройте его заново, чтобы закрыть новой версией' }, 409);
+  const version = (last?.version || 0) + 1;
+  await c.env.DB.prepare('INSERT INTO pay_snapshots (user_id, month, version, status, formula_version, data, closed_by, closed_at) VALUES (?,?,?,?,?,?,?,?)').bind(uid, b.month, version, 'closed', String(sn.formula_version || '').slice(0, 40), data, c.get('user').id, nowIso()).run();
+  return c.json({ ok: true, version });
+});
+metroWork.post('/pay/reopen', async (c) => {
+  const uid = targetUser(c); if (!uid) return deny(c);
+  const b = await c.req.json().catch(() => ({}));
+  if (!ymOk(b.month)) return c.json({ error: 'Месяц' }, 400);
+  const r = await c.env.DB.prepare("UPDATE pay_snapshots SET status='reopened', reopened_by=?, reopened_at=?, reopen_note=? WHERE user_id=? AND month=? AND status='closed' AND version=(SELECT MAX(version) FROM pay_snapshots WHERE user_id=? AND month=?)")
+    .bind(c.get('user').id, nowIso(), String(b.note || '').slice(0, 200), uid, b.month, uid, b.month).run();
+  if (!r.meta.changes) return c.json({ error: 'Месяц не закрыт' }, 409);
+  return c.json({ ok: true });
 });
 metroWork.put('/pay/slip', async (c) => {
   const uid = targetUser(c); if (!uid) return deny(c);
   const b = await c.req.json();
   if (!ymOk(b.month)) return c.json({ error: 'Месяц' }, 400);
+  // закрытый месяц: исходные данные расчёта заморожены, правятся только значения «по листку» для сверки (q_*)
+  const lastSnap = await c.env.DB.prepare('SELECT status FROM pay_snapshots WHERE user_id=? AND month=? ORDER BY version DESC LIMIT 1').bind(uid, b.month).first();
+  const frozen = lastSnap?.status === 'closed';
   const lines = {};
   for (const [k, v] of Object.entries(b.lines || {})) {
+    if (frozen && !/^q_[a-z0-9_]{1,30}$/i.test(k)) continue;
     if (/^[a-z0-9_.]{1,40}$/i.test(k) && /_note$/.test(k)) { if (v) lines[k] = String(v).slice(0, 300); continue; } // основание корректировки и т. п.
     if (Array.isArray(v) && /^(ot|interim|extra)$/.test(k)) { lines[k] = v.slice(0, 20).map((x) => (typeof x === 'object' ? { title: String(x.title || '').slice(0, 80), code: String(x.code || '').slice(0, 12), amount: Number(String(x.amount ?? '').replace(',', '.')) || 0, district: !!x.district, union: x.union !== false } : Number(x) || 0)); continue; }
     if (typeof v === 'boolean') { if (/^[a-z0-9_]{1,40}$/i.test(k)) lines[k] = v; continue; } // галочки месяца («Начислять премию на сверхурочные»)
@@ -278,6 +356,11 @@ metroWork.put('/pay/slip', async (c) => {
   }
   // снижение премии за месяц, % — хранится на сотрудника + месяц (строка листка месяца), только 0–100
   if ('bonus_cut_pct' in lines && !(lines.bonus_cut_pct >= 0 && lines.bonus_cut_pct <= 100)) return c.json({ error: 'Снижение премии — число от 0 до 100' }, 400);
+  if (frozen) { // замороженное не трогаем: остаются прежние значения, меняются только q_*
+    const old = J((await c.env.DB.prepare('SELECT lines FROM payslips WHERE user_id=? AND month=?').bind(uid, b.month).first())?.lines, {});
+    for (const k of Object.keys(old)) if (/^q_/.test(k)) delete old[k];
+    Object.assign(lines, { ...old, ...Object.fromEntries(Object.entries(lines).filter(([k]) => /^q_/.test(k))) });
+  }
   const s = JSON.stringify(lines);
   await c.env.DB.prepare('INSERT INTO payslips (user_id, month, lines) VALUES (?,?,?) ON CONFLICT(user_id, month) DO UPDATE SET lines=excluded.lines WHERE payslips.lines IS NOT excluded.lines').bind(uid, b.month, s).run();
   return c.json({ ok: true });

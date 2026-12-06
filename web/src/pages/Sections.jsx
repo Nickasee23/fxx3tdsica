@@ -25,7 +25,15 @@ export function VolunteerHome() {
 const EmptyPage = ({ title, back }) => (<div class="container"><Header title={title} back={back} /><Empty>Раздел пока пуст.</Empty></div>);
 export const Hockey = () => <EmptyPage title="Хоккей" back="/volunteer" />;
 export const Basketball = () => <EmptyPage title="Баскетбол" back="/volunteer" />;
-export const DarkProject = () => <EmptyPage title="Проект Тьма" back="/" />;
+// «Проект Тьма» пока виден только владельцу (главному администратору): плитка, маршрут и API (/api/dark) закрыты на сервере.
+export function DarkProject() {
+  const { user } = useApp();
+  const r = useAsync(() => (user?.is_owner ? api('/api/dark') : Promise.resolve(null)), [user?.id]);
+  if (!user?.is_owner) return <div class="container"><Header title="Страница не найдена" back="/" /><Empty>Такой страницы нет.</Empty></div>;
+  if (r.loading) return <Loading />;
+  if (r.error) return <div class="container"><Header title="Проект Тьма" back="/" /><ErrorBox error={r.error} /></div>;
+  return <EmptyPage title={r.data?.title || 'Проект Тьма'} back="/" />;
+}
 
 export function MetroEmptySection({ id }) {
   const t = METRO_EMPTY[id];

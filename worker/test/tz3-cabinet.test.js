@@ -128,3 +128,96 @@ describe('примечание под раскладкой (стр. 11)', () => 
     expect(barankaNotes('9.99', {}, got)).toEqual([]); // нет примечаний — блок скрыт
   });
 });
+describe('«Проект Тьма» — только владелец', () => {
+  it('API: владельцу 200, остальным 404', async () => {
+    expect((await call('/api/dark', { token: owner })).status).toBe(200);
+    expect((await call('/api/dark', { token: d1 })).status).toBe(404);
+    expect((await call('/api/dark', { token: adm })).status).toBe(404);
+    expect((await call('/api/dark')).status).toBe(401);
+  });
+});
+describe('снимки закрытых месяцев', () => {
+  const snap = (month, accrued = 1000) => ({ month, snapshot: { input: { month, tariff: 60501 }, result: { lines: [{ code: '7', amount: accrued }], accrued, remainder: accrued - 100 }, slip: { advance: 5 }, profile: { cls: 3 }, formula_version: 'pay-test' } });
+  const post = (path, token, body, q = '') => call(`/api/metro/work/pay/${path}${q}`, { method: 'POST', token, body });
+  it('нельзя закрыть незаконченный месяц и месяц без расчёта', async () => {
+    const now = new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 7);
+    expect((await post('close', d1, snap(now))).status).toBe(400);
+    expect((await post('close', d1, { month: '2026-10', snapshot: {} })).status).toBe(400);
+  });
+  it('закрытие → снимок хранится, повторное закрытие блокируется, правки замороженных полей игнорируются', async () => {
+    expect((await post('close', d1, snap('2026-10'))).status).toBe(200);
+    expect((await post('close', d1, snap('2026-10'))).status).toBe(409);
+    const r = await (await call('/api/metro/work/pay/snapshot?m=2026-10', { token: d1 })).json();
+    expect(r.closed).toBe(true); expect(r.snapshot.result.accrued).toBe(1000); expect(r.snapshot.version).toBe(1); expect(r.current.formula_version).toBe('pay-test');
+    await call('/api/metro/work/pay/slip', { method: 'PUT', token: d1, body: { month: '2026-10', lines: { advance: 777, q_7: 55 } } });
+    const s = (await (await call('/api/metro/work/pay/month?m=2026-10', { token: d1 })).json()).slip;
+    expect(s.q_7).toBe(55); expect(s.advance).toBeUndefined(); // advance не записан: месяц закрыт
+  });
+  it('чужой сотрудник и доп. администратор не видят и не открывают; сам сотрудник открывает — история сохраняется', async () => {
+    expect((await (await call('/api/metro/work/pay/snapshot?m=2026-10', { token: d2 })).json()).closed).toBe(false);
+    expect((await post('reopen', d2, { month: '2026-10' })).status).toBe(409); // у d2 нет закрытого месяца
+    const uid1 = (await (await call('/api/auth/me', { token: d1 })).json()).user?.id;
+    expect((await post('reopen', adm, { month: '2026-10' }, `?user_id=${uid1}`)).status).toBe(403);
+    expect((await post('reopen', d1, { month: '2026-10', note: 'ошибка в часах' })).status).toBe(200);
+    expect((await (await call('/api/metro/work/pay/snapshot?m=2026-10', { token: d1 })).json()).closed).toBe(false);
+    expect((await post('close', d1, snap('2026-10', 2000))).status).toBe(200);
+    const r = await (await call('/api/metro/work/pay/snapshot?m=2026-10', { token: d1 })).json();
+    expect(r.snapshot.version).toBe(2); expect(r.snapshot.result.accrued).toBe(2000); expect(r.history.map((h) => h.version)).toEqual([2, 1]); expect(r.history[1].status).toBe('reopened');
+    const o = await post('reopen', owner, { month: '2026-10' }, `?user_id=${uid1}`); expect(o.status).toBe(200); // владелец тоже может
+  });
+});
+import { mapSlip, mergeMapped, extractJson, rowsFromText, num as ocrNum } from '../../web/src/lib/slip-ocr.js';
+describe('распознавание листка: разбор и поля сверки', () => {
+  const ocr = { month: '2026-10', rows: [{ code: '7', amount: '27 669,44' }, { code: '161', amount: 1000 }, { code: '162', amount: 52.33 }, { code: '113', amount: 13209.18 }, { code: '85.285', amount: 16609.44 }, { code: '999', title: 'Что-то', amount: 5 }, { code: '11', amount: 17030.75 }, { code: '11', amount: 1 }], accrued: 101836.57, ndfl: 13239, paid: '88 597,57' };
+  it('коды раскладываются по полям; 161+162 суммируются; 113 и 85.285 — вручную без РК и профвзноса', () => {
+    const m = mapSlip(ocr);
+    expect(m.fields.q_7).toBe(27669.44); expect(m.fields.q_161_162).toBe(1052.33); expect(m.fields.q_11).toBe(17030.75);
+    expect(m.fields.ndfl).toBe(13239); expect(m.fields.q_accrued).toBe(101836.57); expect(m.fields.q_paid).toBe(88597.57);
+    expect(m.extra).toEqual([{ code: '113', title: expect.any(String), amount: 13209.18, district: false, union: false }, { code: '85.285', title: expect.any(String), amount: 16609.44, district: false, union: false }]);
+    expect(m.unmatched.map((x) => x.code)).toEqual(['999', '11']); // неизвестный код и повтор — на проверку человеку
+  });
+  it('несколько фото: первое значение остаётся, расхождение попадает в «не распознано»; разбор ответов модели', () => {
+    const a = mapSlip({ rows: [{ code: '7', amount: 1 }] }), b = mapSlip({ rows: [{ code: '7', amount: 2 }, { code: '25', amount: 3 }] });
+    const mm = mergeMapped([a, b]); expect(mm.fields.q_7).toBe(1); expect(mm.fields.q_25).toBe(3); expect(mm.unmatched.length).toBe(1);
+    expect(extractJson('```json\n{"rows":[{"code":"7","amount":5}]}\n```').rows[0].amount).toBe(5); expect(extractJson('нет json')).toBe(null);
+    expect(rowsFromText('7 Оплата по окладу 59 022,85\n25 Класс 3 305,28')).toEqual([{ code: '7', title: 'Оплата по окладу', amount: 59022.85 }, { code: '25', title: 'Класс', amount: 3305.28 }]);
+    expect(ocrNum('1 234,50 ₽')).toBe(1234.5); expect(ocrNum('abc')).toBe(null);
+  });
+  it('сервер: чужой формат и размер отклоняются, без ИИ — понятная ошибка; ничего не сохраняется', async () => {
+    expect((await call('/api/metro/work/pay/ocr', { method: 'POST', token: d1, body: { image: 'data:text/html;base64,AAAA' } })).status).toBe(503); // в тестах нет привязки AI
+    expect((await call('/api/metro/work/pay/ocr', { method: 'POST', body: { image: 'x' } })).status).toBe(401);
+    expect((await call('/api/metro/work/pay/ocr?user_id=1', { method: 'POST', token: d1, body: { image: 'data:image/jpeg;base64,AAAA' } })).status).toBe(403);
+  });
+});
+import { templateExtra, extraScenario } from '../../web/src/lib/pay-extra.js';
+import { computeMonth } from '../../web/src/lib/payroll.js';
+describe('дополнительная смена из каталога', () => {
+  const opts = { night: { start: '22:00', end: '06:00' }, evening: { start: '18:00', end: '22:00' }, holidays: new Set(), fullSpan: true, splitAuto: true };
+  const night = { code: '331', segments: [{ start: '20:00', end: '08:00' }], breaks: [], extra: [] };
+  const split = { code: '215', segments: [{ start: '06:00', end: '10:00' }, { start: '15:00', end: '19:00' }], breaks: [], extra: [] };
+  it('ночная смена 30.09 → 01.10 делится между месяцами и кварталами', () => {
+    const t = templateExtra('2026-10', [], night, '2026-09-30', opts);
+    expect(t.crossesMonth).toBe(true); expect(t.crossesQuarter).toBe(true); expect(t.inMonth).toBe(true);
+    expect(t.months.map((m) => m.month)).toEqual(['2026-09', '2026-10']);
+    expect(t.months[0].work).toBe(4); expect(t.months[1].work).toBe(8); expect(t.months[0].night + t.months[1].night).toBe(8);
+    expect(t.months[0].tabel).toBe(12); expect(t.months[1].tabel).toBe(0); // табель — на месяц даты начала
+    expect(t.day.night).toBe(t.months[1].night); // в октябрьский расчёт попадает только октябрьская часть
+  });
+  it('смена внутри месяца не делится; разрыв внутри смены виден', () => {
+    const t = templateExtra('2026-10', [], split, '2026-10-10', opts);
+    expect(t.crossesMonth).toBe(false); expect(t.splitHours).toBe(5); expect(t.paidHours).toBe(8);
+    expect(t.day.tabel).toBe(8);
+  });
+  it('смена другого месяца не затрагивает выбранный; смена 31.12 → 01.01 — другой год и квартал', () => {
+    expect(templateExtra('2026-11', [], split, '2026-10-10', opts).inMonth).toBe(false);
+    const t = templateExtra('2027-01', [], night, '2026-12-31', opts); expect(t.quarters).toEqual(['2026-Q4', '2027-Q1']); expect(t.inMonth).toBe(true);
+  });
+  it('прогноз по каталогу меняет начисления (полный пересчёт месяца)', () => {
+    const t = templateExtra('2026-10', [], night, '2026-10-10', opts);
+    const input = { month: '2026-10', tariff: 60501, quarterNorm: 480, monthNorm: 168, days: [], parts: [], profile: { cls: 3 } };
+    const r = extraScenario(computeMonth, input, t.day);
+    expect(r.error).toBeUndefined(); expect(r.with.hours).toBeGreaterThan(r.now.hours); expect(r.diff.accrued).toBeGreaterThan(0);
+    const c = extraScenario(computeMonth, input, templateExtra('2026-10', [], night, '2026-09-30', opts).day); // табель — в сентябре, ночные часы — в октябре
+    expect(c.diff.hours).toBe(0); expect(c.diff.accrued).toBeGreaterThan(0);
+  });
+});

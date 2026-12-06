@@ -1,7 +1,7 @@
 // ТЗ 06.12.2026, стр. 6–9: квартальный баланс часов, сценарий «Дополнительная смена», снижение премии, стаж в кабинете,
 // статусы сверки расчётного листка. Чистые функции — общие для сайта и тестов.
 import { rub } from './payroll.js';
-import { windowMin } from './shifts-core.js';
+import { windowMin, calcShift, monthTotals } from './shifts-core.js';
 
 const r3 = (x) => Math.round(x * 1000) / 1000;
 const toMin = (s) => { const m = /^(\d{1,2}):(\d{2})$/.exec(String(s || '').trim()); return m && +m[1] < 24 && +m[2] < 60 ? +m[1] * 60 + +m[2] : null; };
@@ -60,6 +60,7 @@ export function extraScenario(compute, input, day) {
   const ov = { ...(input.override || {}) };
   for (const k of ['tabel', 'night', 'evening', 'holiday']) if (ov[k] != null) ov[k] = r3(ov[k] + (Number(day[k]) || 0));
   const withIn = { ...input, days: [...(input.days || []), { date: day.date, tabel: day.tabel, night: day.night || 0, evening: day.evening || 0, split: 0, holiday: day.holiday || 0 }], parts: input.parts ? [...input.parts, { date: day.date, hours: day.tabel }] : input.parts, override: ov };
+  if (day.totals) { withIn.days = day.totals.days_list; withIn.parts = day.totals.tabelParts; } // смена из каталога: полная раскладка по датам частей
   const now = compute(input), w = compute(withIn);
   if (now.error || w.error) return { error: now.error || w.error };
   const net = (R) => rub(R.accrued - (R.withholding ? R.withholding.total : 0));
@@ -92,4 +93,30 @@ export function slipStatus(line, slipValue) {
   if (line && line.extra) return 'manual';
   if (!line) return 'unclear';
   return Math.abs(Number(slipValue) - line.amount) < 0.01 ? 'ok' : 'diff';
+}
+
+const quarterKey = (ym) => `${ym.slice(0, 4)}-Q${Math.ceil(Number(ym.slice(5, 7)) / 3)}`;
+/**
+ * Дополнительная смена из каталога смен: часы по раскладке (подмены, ночные, вечерние, разрывные, праздничные), разнесённые по
+ * месяцам и кварталам. entries — записи календаря месяца ym; tpl — шаблон смены {code, segments, breaks, extra, norm_paid_min};
+ * opts — те же, что у monthTotals. Табель смены относится к месяцу даты начала (как в календаре), ночные/вечерние/праздничные
+ * часы — к месяцам своих частей (переход через полночь на 1-е число и т. п.). Ничего не записывается.
+ */
+export function templateExtra(ym, entries, tpl, date, opts) {
+  const r = calcShift(date, tpl, opts);
+  const entry = { date, kind: 'shift', data: { code: tpl.code, segments: tpl.segments, breaks: tpl.breaks || [], extra: tpl.extra || [], norm_paid_min: tpl.norm_paid_min } };
+  const base = monthTotals(ym, entries, opts), w = monthTotals(ym, [...entries, entry], opts);
+  const sum = (t, k) => t.days_list.reduce((x, d) => x + (d[k] || 0), 0);
+  const d = (k) => r3(sum(w, k) - sum(base, k));
+  const startMonth = date.slice(0, 7);
+  const months = Object.entries(r.months).sort((a, b) => (a[0] < b[0] ? -1 : 1)).map(([month, x]) => ({
+    month, quarter: quarterKey(month), work: r3(x.work / 60), night: r3(x.night / 60), evening: r3(x.evening / 60), holiday: r3(x.holiday / 60),
+    tabel: month === startMonth ? r3(r.paid / 60) : 0,
+  }));
+  const quarters = [...new Set(months.map((m) => m.quarter))];
+  return {
+    entry, shift: r, months, quarters, crossesMonth: months.length > 1, crossesQuarter: quarters.length > 1,
+    inMonth: months.some((m) => m.month === ym), paidHours: r3(r.paid / 60), splitHours: r3((r.gapMin || 0) / 60),
+    day: { date, totals: w, tabel: d('tabel'), night: d('night'), evening: d('evening'), holiday: d('holiday') },
+  };
 }

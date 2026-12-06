@@ -54,7 +54,9 @@ export function CabinetPage() {
     const S = slips[m.ym] || {}, mi = +m.ym.slice(5) - 1;
     const sameYear = C && C.months && m.ym.startsWith(String(C.year || calY));
     let accrued = null;
-    if (sameYear && m.tabel > 0) { const r = computeMonth({ month: m.ym, tariff: tariffOn(P, m.ym), quarterNorm: C.quarters?.[Math.floor(mi / 3)], monthNorm: C.months[mi]?.norm, days: m.days, parts: m.parts, profile: P, confirmed: { bonus_cut_pct: num(S.bonus_cut_pct), bonus_adjust: num(S.bonus_adjust), extra: (S.extra || []).map((x) => ({ ...x, amount: num(x.amount) })) } }); accrued = r.error ? null : r.accrued; }
+    const cl = (d.data.closed || []).find((x) => x.month === m.ym); // закрытый месяц — из снимка, не пересчитывается
+    if (cl && cl.accrued != null) accrued = cl.accrued;
+    else if (sameYear && m.tabel > 0) { const r = computeMonth({ month: m.ym, tariff: tariffOn(P, m.ym), quarterNorm: C.quarters?.[Math.floor(mi / 3)], monthNorm: C.months[mi]?.norm, days: m.days, parts: m.parts, profile: P, confirmed: { bonus_cut_pct: num(S.bonus_cut_pct), bonus_adjust: num(S.bonus_adjust), extra: (S.extra || []).map((x) => ({ ...x, amount: num(x.amount) })) } }); accrued = r.error ? null : r.accrued; }
     const got = (num(S.advance) || 0) + (Array.isArray(S.interim) ? S.interim.reduce((s, x) => s + (Number(x.amount) || 0), 0) : 0) + (num(S.salary_paid) || 0);
     return { ym: m.ym, accrued, got: got || null };
   });
