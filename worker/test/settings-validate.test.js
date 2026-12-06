@@ -21,6 +21,11 @@ describe('проверка настроек', () => {
     expect(validateSetting('forecast', { api_key: 'x' })).toMatch(/Секреты/);
     expect(validateSetting('forecast', { big: 'x'.repeat(200001) })).toMatch(/большое/);
   });
+  it('лимиты ИИ', () => {
+    expect(validateSetting('ai_limits', { hint_daily: 30, ocr_daily: 12 })).toBe(null);
+    expect(validateSetting('ai_limits', { hint_daily: -1 })).toBeTruthy();
+    expect(validateSetting('ai_limits', { ocr_daily: 5000 })).toBeTruthy();
+  });
   it('параметры расчёта: границы', () => {
     expect(validateSetting('pay_params', payParamsDefaults())).toBe(null);
     expect(validateSetting('pay_params', { bonus_pct: 400 })).toBeTruthy();

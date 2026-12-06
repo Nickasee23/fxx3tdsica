@@ -38,7 +38,7 @@ export const settingsPublic = new Hono();
 settingsPublic.get('/', async (c) => jsonEtag(c, await cached(c, 'settings', async () => { const s = await readSettings(c); if (s.site) delete s.site.photo_credits; for (const k of PRIVATE_KEYS) delete s[k]; return s; }), { maxAge: 30 }));
 
 export const SETTING_KEYS = ['barank_notes', 'site', 'images', 'tiles', 'metro_blocks', 'photo_library', 'holidays', 'review',
-  'home', 'texts', 'favicon', 'search', 'pay', 'work_calendar', 'shift_types', 'forecast', 'loyalty', 'fb_tabs', 'wallpapers', 'nav', 'music', 'layouts', 'metro_about', 'metro_safety', 'footer', 'pay_params'];
+  'home', 'texts', 'favicon', 'search', 'pay', 'work_calendar', 'shift_types', 'forecast', 'loyalty', 'fb_tabs', 'wallpapers', 'nav', 'music', 'layouts', 'metro_about', 'metro_safety', 'footer', 'pay_params', 'ai_limits'];
 // закрытые ключи: не отдаются в публичных настройках (у них свои эндпоинты с проверкой прав)
 export const PRIVATE_KEYS = ['pay', 'loyalty', 'photo_library', 'metro_about', 'metro_safety', 'barank_notes']; // справочники метро — только после входа (GET /api/metro/info/:key)
 // поля с медиа в новых настройках: *_media_id → *_url (публичные ссылки)

@@ -7,7 +7,7 @@ import { useApp } from '../app.jsx';
 import { Header, Card, Btn, Field, Loading, ErrorBox, Empty, ImagePicker, toast, useAsync, fmtDate, navigate } from '../ui.jsx';
 import { PAY_PARAM_LIMITS, payParamsDefaults, SENIORITY_SCALE } from '../lib/payroll.js';
 
-const TABS = [['map', 'Где что менять'], ['footer', 'Футер'], ['about', 'О метрополитене'], ['safety', 'Охрана труда'], ['pay', 'Параметры расчёта'], ['adv', 'Расширенные']];
+const TABS = [['map', 'Где что менять'], ['footer', 'Футер'], ['about', 'О метрополитене'], ['safety', 'Охрана труда'], ['pay', 'Параметры расчёта'], ['ai', 'ИИ-подсказки'], ['adv', 'Расширенные']];
 
 export function AdminSettingsAll() {
   const { query } = useApp();
@@ -21,6 +21,7 @@ export function AdminSettingsAll() {
       {tab === 'about' && <AboutEditor />}
       {tab === 'safety' && <SafetyEditor />}
       {tab === 'pay' && <PayParams />}
+      {tab === 'ai' && <AiLimits />}
       {tab === 'adv' && <Advanced />}
     </div>
   );
@@ -40,7 +41,7 @@ const MAP = [
   ['Смены, раскладки, переходы, разъяснения, «баранки»', '/admin/metro/shifts'], ['Правила зарплаты, табель', '/admin/metro/pay'], ['Параметры расчёта: тариф, проценты, шкала выслуги', 'tab:pay'],
   ['Праздничные и рабочие дни, нормы часов', '/admin/holidays'], ['Расписание: версии, правка отправлений, тип дня, депо', '/admin/metro/schedule'],
   ['Футбол: матчи, позиции, команды, лояльность, справочник', '/admin/football'], ['ИИ-помощник', '/admin/ai'], ['Поиск инструкций: синонимы', '/admin/metro/synonyms'],
-  ['Прочие настройки (прогноз, повторение, вкладки футбола)', 'tab:adv'],
+  ['Лимиты ИИ-подсказок в сутки', 'tab:ai'], ['Прочие настройки (прогноз, повторение, вкладки футбола)', 'tab:adv'],
 ];
 function EditMap({ go }) {
   return (<Card><p class="small muted">Здесь собрано, где что редактируется. Нажмите, чтобы открыть нужный редактор.</p>
@@ -137,6 +138,18 @@ function PayParams() {
     <div class="row wrap" style="gap:8px">{SENIORITY_SCALE.map((row, i) => <Field key={row.from} label={row.label} hint={`по умолчанию ${def.seniority_pct[i]}`}><input type="number" step="any" value={P.seniority_pct[i]} onInput={(e) => upd({ seniority_pct: P.seniority_pct.map((x, j) => (j === i ? (e.target.value === '' ? def.seniority_pct[i] : Number(e.target.value)) : x)) })} /></Field>)}</div>
     <div class="row" style="gap:8px;margin-top:8px"><Btn kind="ghost" onClick={() => s.set(def)}>Подставить значения по умолчанию</Btn></div>
     <SaveBar s={s} /><History keyName="pay_params" onRestored={s.reload} /></Card>);
+}
+
+function AiLimits() {
+  const s = useSetting('ai_limits', {}), L = { hint_daily: 30, ocr_daily: 12, ...s.cur };
+  if (s.r.loading) return <Loading />;
+  if (s.r.error) return <ErrorBox error={s.r.error} />;
+  const upd = (k, v) => s.set({ ...L, [k]: Math.max(0, Math.min(1000, Math.round(Number(v) || 0))) });
+  return (<Card><p class="small muted">Сколько раз в сутки один человек может обратиться к ИИ. Нужно, чтобы не выйти за бесплатный лимит Cloudflare Workers AI. 0 — отключить. Какая модель используется, задаётся в коде воркера (переменная AI_MODEL), а не здесь.</p>
+    <div class="row wrap" style="gap:8px"><Field label="Подсказки к сверке расчётного листка, в сутки" hint="по умолчанию 30"><input type="number" min="0" max="1000" value={L.hint_daily} onInput={(e) => upd('hint_daily', e.target.value)} /></Field>
+      <Field label="Распознавание фото листка, в сутки" hint="по умолчанию 12"><input type="number" min="0" max="1000" value={L.ocr_daily} onInput={(e) => upd('ocr_daily', e.target.value)} /></Field></div>
+    <p class="small muted">Помощник по текстам (Администрирование → ИИ-помощник) настраивается на его странице.</p>
+    <SaveBar s={s} /><History keyName="ai_limits" onRestored={s.reload} /></Card>);
 }
 
 const ADV = [['review', 'Повторение дня: период, число вопросов, роли'], ['forecast', 'Футбол: прогноз (команда, лига, режим)'], ['fb_tabs', 'Футбол: вкладки'], ['search', 'Поиск: настройки'], ['nav', 'Навигация'], ['shift_types', 'Типы смен']];

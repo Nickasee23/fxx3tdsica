@@ -105,7 +105,9 @@ metroWork.put('/shifts/range', async (c) => {
 // ИИ вызывается лишь при расхождении, результат кэшируется по содержимому (без имён и личных данных), в журнал ничего не пишется.
 // Распознавание фото расчётного листка (Workers AI, vision). Фото не сохраняется ни в D1, ни в KV, ни в кэше: оно живёт только
 // в памяти запроса. Лимит — число распознаваний в сутки на пользователя (счётчик ai_hint_usage с пометкой «ocr:»).
-const OCR_DAILY_LIMIT = 12;
+const OCR_DAILY_LIMIT = 12; // по умолчанию; владелец меняет в «Тексты и справочники → ИИ-подсказки» (настройка ai_limits)
+/** Лимит из настройки ai_limits (0–1000) или значение по умолчанию */
+const aiLimit = async (c, k, def) => { const v = Number((await setting(c, 'ai_limits', {}))?.[k]); return Number.isInteger(v) && v >= 0 && v <= 1000 ? v : def; };
 const OCR_MODELS = ['@cf/meta/llama-4-scout-17b-16e-instruct', '@cf/google/gemma-3-12b-it', '@cf/mistralai/mistral-small-3.1-24b-instruct'];
 metroWork.post('/pay/ocr', async (c) => {
   const uid = targetUser(c); if (!uid) return deny(c);
@@ -116,7 +118,8 @@ metroWork.post('/pay/ocr', async (c) => {
   if (!/^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/.test(img) || img.length > MAX_SENT) return c.json({ error: 'Нужен файл JPEG, PNG или WebP до 1 МБ после сжатия', code: 'bad_image' }, 400);
   const day = 'ocr:' + new Date(Date.now() + 5 * 3600e3).toISOString().slice(0, 10);
   const used = await c.env.DB.prepare('INSERT INTO ai_hint_usage (user_id, day, n) VALUES (?,?,1) ON CONFLICT(user_id, day) DO UPDATE SET n=n+1 RETURNING n').bind(c.get('user').id, day).first();
-  if (used && used.n > OCR_DAILY_LIMIT) return c.json({ error: `Лимит распознаваний на сегодня исчерпан (${OCR_DAILY_LIMIT}). Введите значения вручную.`, code: 'limit' }, 429);
+  const ocrMax = await aiLimit(c, 'ocr_daily', OCR_DAILY_LIMIT);
+  if (used && used.n > ocrMax) return c.json({ error: `Лимит распознаваний на сегодня исчерпан (${ocrMax}). Введите значения вручную.`, code: 'limit' }, 429);
   const models = c.req.query('model') && c.get('user').is_owner ? [c.req.query('model')] : OCR_MODELS;
   const errs = [];
   for (const model of models) {
@@ -131,7 +134,7 @@ metroWork.post('/pay/ocr', async (c) => {
   }
   return c.json({ error: 'Не удалось распознать фото. Сделайте снимок ровнее и светлее или введите значения вручную.', code: 'fail', tried: errs }, 502);
 });
-const HINT_DAILY_LIMIT = 30;
+const HINT_DAILY_LIMIT = 30; // по умолчанию (настройка ai_limits.hint_daily)
 metroWork.post('/pay/hint', async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const diffs = (Array.isArray(b.diffs) ? b.diffs : []).slice(0, 12).map((x) => ({ code: String(x.code || '').slice(0, 12).replace(/[^0-9a-zA-Z./_]/g, ''), site: Number(x.site), slip: Number(x.slip), hours: x.hours == null ? null : Number(x.hours) }))
@@ -149,7 +152,7 @@ metroWork.post('/pay/hint', async (c) => {
     fromCache = false;
     const u = c.get('user').id;
     const used = await c.env.DB.prepare('INSERT INTO ai_hint_usage (user_id, day, n) VALUES (?,?,1) ON CONFLICT(user_id, day) DO UPDATE SET n=n+1 RETURNING n').bind(u, day).first();
-    if (used && used.n > HINT_DAILY_LIMIT) throw new Error('limit');
+    if (used && used.n > await aiLimit(c, 'hint_daily', HINT_DAILY_LIMIT)) throw new Error('limit');
     {
       const r = await c.env.AI.run(c.env.AI_MODEL || '@cf/meta/llama-3.3-70b-instruct-fp8-fast', { messages: [
         { role: 'system', content: 'Ты помощник по проверке расчётного листка машиниста метро. Правила: оклад по часовой ставке С = тариф×3/норма квартала; вид 7 = С×часы; ночные 35%×1,12; вечерние 20%×1,12; праздничные ×1,12; класс и выслуга × 1,12; вредность 12% без 1,12; премия 40% (база: вид 7, ночные, вечерние, разрывные, класс, вредность); районный коэффициент 15% от начислений; НДФЛ 13% нарастающим итогом с округлением до рубля; профвзнос 1%. Тебе дают расхождения «сайт» и «листок» по кодам. Назови 1–3 наиболее вероятные причины простыми словами, начни с самой вероятной. Не выдумывай чисел. До 90 слов, по-русски, без вступлений.' },

@@ -39,7 +39,7 @@ export function AdminRegistry() {
               {t.custom && <Badge tone="blue">своя</Badge>}{t.edited && !t.custom && <Badge tone="gray">изменена</Badge>}
               {!t.visible && !t.deleted && <Badge tone="orange">скрыта</Badge>}{t.deleted && <Badge tone="red">удалена</Badge>}
               {t.owner_only && <Badge tone="orange">только владелец</Badge>}{t.roles?.length > 0 && <Badge tone="blue">по ролям: {t.roles.length}</Badge>}
-              <span class="row" style="gap:4px">
+              <span class="row" style="gap:4px;flex-wrap:wrap">
                 {!t.deleted && <><button class="icon-btn" aria-label="Выше" disabled={busy || live.indexOf(t) === 0} onClick={() => move(live.indexOf(t), -1)}>↑</button><button class="icon-btn" aria-label="Ниже" disabled={busy || live.indexOf(t) === live.length - 1} onClick={() => move(live.indexOf(t), 1)}>↓</button></>}
                 {!t.deleted && <Btn kind="secondary" onClick={() => setEdit({ ...t, roles: t.roles || [], items: t.items || [] })}>Править</Btn>}
                 {!t.deleted && !t.protect && <Btn kind="ghost" disabled={busy} onClick={() => call('save', { id: t.id, visible: !t.visible }, t.visible ? 'Плитка скрыта' : 'Плитка показана')}>{t.visible ? 'Скрыть' : 'Показать'}</Btn>}

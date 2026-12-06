@@ -48,6 +48,11 @@ const CHECKS = {
     if (v.role_codes != null && (!Array.isArray(v.role_codes) || v.role_codes.some((r) => typeof r !== 'string'))) return 'Роли: список кодов';
     return null;
   },
+  ai_limits: (v) => {
+    if (!isObj(v)) return 'Ожидается объект';
+    for (const k of ['hint_daily', 'ocr_daily']) if (k in v && !(Number.isInteger(v[k]) && v[k] >= 0 && v[k] <= 1000)) return 'Лимит в сутки: целое число от 0 до 1000';
+    return null;
+  },
   forecast: (v) => (isObj(v) ? null : 'Ожидается объект'),
   fb_tabs: (v) => (isObj(v) ? null : 'Ожидается объект'),
   search: (v) => (isObj(v) ? null : 'Ожидается объект'),
