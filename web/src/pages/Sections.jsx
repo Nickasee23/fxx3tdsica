@@ -40,7 +40,7 @@ export function DarkProject() {
 export function MetroEmptySection({ id }) {
   const t = METRO_EMPTY[id];
   if (!t) return <div class="container"><Header title="Раздел не найден" back="/metro" /></div>;
-  return <EmptyPage tileId={`metro/section/${id}`} title={t} back="/metro" empty="Раздел готовится" />;
+  return <EmptyPage tileId={`metro/section/${id}`} title={t} back="/metro" empty={id === 'soon' ? 'Скоро' : 'Раздел готовится'} />;
 }
 
 // ===== «О метрополитене» =====
