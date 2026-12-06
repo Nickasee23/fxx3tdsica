@@ -11,7 +11,7 @@ describe('меню', () => {
     expect(routePath('/volunteer/football/match/12')).toBe('/football/match/12');
     expect(routePath('/volunteer/hockey')).toBe('/volunteer/hockey');
   });
-  it('пять пустых разделов метро', () => {
-    expect(Object.values(METRO_EMPTY)).toEqual(['Нарядчик', 'Профсоюз', 'Старший машинист', 'Машинист-инструктор', 'Контакты и общение']);
+  it('пустые разделы метро', () => {
+    expect(Object.values(METRO_EMPTY)).toEqual(['Нарядчик', 'Профсоюз', 'Старший машинист', 'Машинист-инструктор', 'Контакты и общение', 'Интерактивная игра']);
   });
 });

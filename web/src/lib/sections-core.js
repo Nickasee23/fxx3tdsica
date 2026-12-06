@@ -1,5 +1,5 @@
 // ТЗ 06.12: чистые функции разделов (для тестов воркера)
-export const METRO_EMPTY = { dispatcher: 'Нарядчик', union: 'Профсоюз', senior: 'Старший машинист', instructor: 'Машинист-инструктор', contacts: 'Контакты и общение' };
+export const METRO_EMPTY = { dispatcher: 'Нарядчик', union: 'Профсоюз', senior: 'Старший машинист', instructor: 'Машинист-инструктор', contacts: 'Контакты и общение', interactive: 'Интерактивная игра' };
 /** Время поездки конечная → конечная по опубликованному графику: диапазон по направлению и типу дня */
 export function tripRange(data) {
   const out = [];

@@ -19,11 +19,11 @@ export function VolunteerHome() {
   </div>);
 }
 /** Страница раздела: заголовок и текст из реестра (владелец пишет текст в админке «Плитки и разделы»); пока текста нет — «Раздел пока пуст» */
-function EmptyPage({ tileId, title, back }) {
+function EmptyPage({ tileId, title, back, empty = 'Раздел пока пуст.' }) {
   const t = useTile(tileId);
   const p = usePageBody(tileId);
   return (<div class="container"><Header title={t?.title || title} back={back} />
-    {p === undefined ? <Loading /> : p?.body ? <Card><Markdown text={p.body} /></Card> : <Empty>Раздел пока пуст.</Empty>}</div>);
+    {p === undefined ? <Loading /> : p?.body ? <Card><Markdown text={p.body} /></Card> : <Empty>{empty}</Empty>}</div>);
 }
 export const Hockey = () => <EmptyPage tileId="volunteer/hockey" title="Хоккей" back="/volunteer" />;
 export const Basketball = () => <EmptyPage tileId="volunteer/basketball" title="Баскетбол" back="/volunteer" />;
@@ -40,7 +40,7 @@ export function DarkProject() {
 export function MetroEmptySection({ id }) {
   const t = METRO_EMPTY[id];
   if (!t) return <div class="container"><Header title="Раздел не найден" back="/metro" /></div>;
-  return <EmptyPage tileId={`metro/section/${id}`} title={t} back="/metro" />;
+  return <EmptyPage tileId={`metro/section/${id}`} title={t} back="/metro" empty="Раздел готовится" />;
 }
 
 // ===== «О метрополитене» =====

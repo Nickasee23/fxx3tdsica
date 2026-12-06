@@ -42,6 +42,7 @@ export const REGISTRY_DEFAULTS = [
   t('metro', 'section/senior', 'Старший машинист', 'star', 'Раздел готовится', { to: '/metro/section/senior', page: true }),
   t('metro', 'section/instructor', 'Машинист-инструктор', 'book', 'Раздел готовится', { to: '/metro/section/instructor', page: true }),
   t('metro', 'section/contacts', 'Контакты и общение', 'chat', 'Раздел готовится', { to: '/metro/section/contacts', page: true }),
+  t('metro', 'section/interactive', 'Интерактивная игра', 'qrcode', 'Раздел готовится', { to: '/metro/section/interactive', page: true }),
 
   // ---- Волонтёрство ----
   t('volunteer', 'football', 'Футбол', 'ball', 'Матчи, обучение, тесты', { to: '/volunteer/football', gate: 'section:football' }),
