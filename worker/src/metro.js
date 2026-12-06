@@ -1,11 +1,12 @@
 import { Hono } from 'hono';
 import { requireAuth, requirePerm, can } from './auth.js';
 import { mountReview, mountReviewAdmin } from './review.js';
-import { cached, jsonEtag } from './cache.js';
+import { cached, jsonEtag, bumpVersion } from './cache.js';
 import { documentsBase, documentPage, docRoleMap, docAccessibleFor, groupsAll, STATUSES } from './content.js';
 import { crud } from './crud.js';
 import { saveQuestion, loadQuestions } from './questions.js';
 import { J, nowIso } from './util.js';
+import { saveSetting } from './admin.js';
 import { mountTopics, topicsTree, relationsOf } from './topics.js';
 
 export const metroRoutes = new Hono();
@@ -18,13 +19,26 @@ metroRoutes.use('*', async (c, next) => {
 
 // ТЗ 06.12: «О метрополитене» и «Охрана труда» — общие справочники (не персональные). Материалы охраны труда — по роли (roles пусто = всем).
 metroRoutes.get('/info/:key', async (c) => {
-  const key = { about: 'metro_about', safety: 'metro_safety' }[c.req.param('key')];
+  const key = { about: 'metro_about', safety: 'metro_safety', barank_notes: 'barank_notes' }[c.req.param('key')];
   if (!key) return c.json({ error: 'Неизвестный раздел' }, 404);
   const value = await cached(c, 'info:' + key, async () => J((await c.env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first())?.value, null));
   const u = c.get('user'), codes = new Set((u.roles || []).map((r) => r.code));
   const editor = can(u, 'admin.design') || u.is_owner;
   if (key === 'metro_safety' && value?.items && !editor) return c.json({ value: { ...value, items: value.items.filter((x) => !x.roles?.length || x.roles.some((r) => codes.has(r))) } });
   return c.json({ value });
+});
+// ТЗ 06.12, стр. 11: «Примечание» под раскладкой — записи передачи «баранки» создаёт, меняет и убирает только главный администратор.
+// Отображение примечания не меняет часов и начислений (табель и расчёт эти записи не читают).
+const NOTE_FIELDS = ['id', 'code', 'version', 'giver', 'taker', 'trip', 'n', 'dates', 'days', 'time', 'comment', 'track', 'route', 'legacy_text'];
+metroRoutes.put('/info/barank_notes', async (c) => {
+  if (!c.get('user').is_owner) return c.json({ error: 'Примечания к раскладкам правит главный администратор' }, 403);
+  const b = await c.req.json();
+  if (!Array.isArray(b.items) || b.items.length > 500) return c.json({ error: 'items' }, 400);
+  const items = b.items.map((x, i) => Object.fromEntries(NOTE_FIELDS.filter((k) => x[k] != null && x[k] !== '').map((k) => [k, k === 'n' ? Number(x[k]) || null : String(x[k]).slice(0, k === 'comment' || k === 'legacy_text' ? 500 : 80)]).concat([['id', String(x.id || `n${Date.now().toString(36)}${i}`)]])));
+  if (items.some((x) => !x.code)) return c.json({ error: 'Укажите явку (чья работа)' }, 400);
+  await saveSetting(c, 'barank_notes', { items });
+  await bumpVersion(c.env);
+  return c.json({ ok: true, items });
 });
 const modeOf = (c) => (can(c.get('user'), 'metro.edit') && c.req.query('all') ? 'all' : 'pub');
 const norm = (s) => String(s ?? '').toLowerCase();

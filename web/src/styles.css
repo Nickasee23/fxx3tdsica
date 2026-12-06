@@ -843,3 +843,7 @@ td.ph-arr, td.ph-dw, td.ph-dep { border-left: 4px solid; }
 .sched-check { font-weight: 700; margin: 8px 0; } .sched-check.ok { color: #047857; } .sched-check.bad { color: #b91c1c; } .err-text { color: #b91c1c; }
 .kpis { display: flex; gap: 24px; flex-wrap: wrap; margin: 10px 0; } .kpis div { display: flex; flex-direction: column; } .kpis b { font-size: 28px; } .kpis span { font-size: 13px; color: var(--muted); }
 .about-line { columns: 2; font-size: 14px; } .stock figure { margin: 0 0 8px; } .stock img { max-width: 100%; border-radius: 10px; }
+.cab-bars { display: flex; gap: 6px; align-items: flex-end; height: 140px; overflow-x: auto; padding: 4px 0; }
+.cab-bar { position: relative; flex: 0 0 34px; height: 100%; border: 0; background: none; display: flex; flex-direction: column-reverse; align-items: stretch; cursor: pointer; padding: 0 0 16px; font: inherit; }
+.cab-bar i { display: block; background: var(--accent); border-radius: 3px 3px 0 0; min-height: 1px; } .cab-bar i.plan { background: repeating-linear-gradient(45deg, #93c5fd, #93c5fd 3px, #dbeafe 3px, #dbeafe 6px); border-radius: 3px 3px 0 0; }
+.cab-bar span { position: absolute; bottom: 0; left: 0; right: 0; font-size: 11px; color: var(--muted); text-align: center; } .cab-bar.on i { outline: 2px solid #f59e0b; }

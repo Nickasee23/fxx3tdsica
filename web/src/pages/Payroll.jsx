@@ -1,14 +1,16 @@
 // «Расчёт зарплаты» по ТЗ «Личный кабинет» (стр. 10–15): часовая ставка квартала по официальной норме, табельные часы,
 // доплаты по датам, премия 40 % (галочка сверхурочных), выслуга, районный коэффициент, аванс, удержания и остаток.
 // Чистый расчёт — lib/payroll.js (покрыт тестами с контрольными цифрами ТЗ).
-import { useEffect, useMemo, useState } from 'preact/hooks';
+import { useEffect, useMemo, useState, useRef } from 'preact/hooks';
 import { api } from '../api.js';
 import { useApp } from '../app.jsx';
 import { Header, Card, Btn, Field, Loading, ErrorBox, Badge, toast, useAsync, Icon } from '../ui.jsx';
 import { monthTotals, fmtH, fmtTabel, fmtHM0, clock } from '../lib/shifts-core.js';
 import { holidaySet } from '../lib/workcal.js';
 import { EVENING_RULE, SENIOR_IN_DEFAULT } from '../lib/pay-core.js';
-import { slipDiff, computeMonth, computeAdvance, fmtRub, quarterOf, hourlyRate, seniorityOn, classOn, PAY_DEFAULTS, SENIORITY_SCALE } from '../lib/payroll.js';
+import { FeedbackButton } from '../lib/feedback.jsx';
+import { extraScenario, extraShiftHours, slipStatus, SLIP_STATUS } from '../lib/pay-extra.js';
+import { slipDiff, computeMonth, rub, computeAdvance, fmtRub, quarterOf, hourlyRate, seniorityOn, classOn, PAY_DEFAULTS, SENIORITY_SCALE, MANUAL_KINDS } from '../lib/payroll.js';
 
 const ekbToday = () => new Intl.DateTimeFormat('sv-SE', { timeZone: 'Asia/Yekaterinburg' }).format(new Date());
 const shiftMonth = (ym, d) => { const [y, m] = ym.split('-').map(Number); return new Date(Date.UTC(y, m - 1 + d, 1)).toISOString().slice(0, 7); };
@@ -28,7 +30,8 @@ function UserPick({ uid, setUid, users }) {
 }
 const NumIn = ({ value, onInput, label, step = '0.01', ph = 'Не введено' }) => <input type="text" inputMode="decimal" value={value ?? ''} placeholder={ph} aria-label={label} onInput={(e) => onInput(e.target.value === '' ? null : e.target.value)} style="width:100%" />;
 
-export function PayPage() {
+export function ExtraPage() { return <PayPage extra />; }
+export function PayPage({ extra: extraFocus = false } = {}) {
   const { settings, query } = useApp();
   const [ym, setYm] = useState(query.m || ekbToday().slice(0, 7)), [uid, setUid] = useState(null);
   const [prof, setProf] = useState(null), [slip, setSlip] = useState(null), [edit, setEdit] = useState(false), [open, setOpen] = useState(null);
@@ -65,7 +68,7 @@ export function PayPage() {
   const ov = { tabel: num(S.h_tabel), night: num(S.h_night), evening: num(S.h_evening), split: num(S.h_split), holiday: num(S.h_holiday) };
   const input = {
     month: ym, tariff, quarterNorm, monthNorm, days: totals.days_list, parts: totals.tabelParts, override: ov, profile: P,
-    confirmed: { overtime_hours: num(S.ot_hours), overtime: [num(S.ot1), num(S.ot2)].filter((x) => x), seniority: num(S.seniority), bonus_adjust: num(S.bonus_adjust), bonus_adjust_note: S.bonus_adjust_note, ndfl: num(S.ndfl), extra: (S.extra || []).map((x) => ({ ...x, amount: num(x.amount) })) },
+    confirmed: { overtime_hours: num(S.ot_hours), overtime: [num(S.ot1), num(S.ot2)].filter((x) => x), seniority: num(S.seniority), bonus_adjust: num(S.bonus_adjust), bonus_cut_pct: num(S.bonus_cut_pct), bonus_adjust_note: S.bonus_adjust_note, ndfl: num(S.ndfl), extra: (S.extra || []).map((x) => ({ ...x, amount: num(x.amount) })) },
     senior_in: { ...SENIOR_IN_DEFAULT, ...(p.data.rules?.senior_in || {}) }, ytd: S.ytd_income_prev != null && S.ytd_income_prev !== '' ? { income_prev: num(S.ytd_income_prev), ndfl_prev: num(S.ytd_ndfl_prev) } : null, overtime_auto: otAuto, bonus_overtime: !!S.bonus_ot, paid: { advance: num(S.advance), interim: (S.interim || []).map((x) => ({ ...x, amount: num(x.amount) })) },
   };
   const R = computeMonth(input), A = quarterNorm ? computeAdvance(input) : null;
@@ -103,7 +106,7 @@ export function PayPage() {
         <div class="row wrap"><h3 class="grow" style="margin:0">Норма и ставка</h3>{C.status === 'missing' ? <Badge tone="orange">Норма не получена</Badge> : C.draft_newer ? <Badge tone="orange">Есть непроверенная версия календаря</Badge> : <Badge tone="green">Официальная норма</Badge>}</div>
         {C.status === 'missing' ? <p class="warn small">{C.message}. Табель сохраняется, расчёт появится после получения нормы.</p> : <>
           <div class="kv small">
-            <span>Норма месяца: <b>{monthNorm} ч</b></span><span>Норма квартала: <b>{quarterNorm} ч</b></span><span>Норма года: <b>{C.year_total} ч</b></span>
+            <span>Официальная норма месяца (производственный календарь): <b>{monthNorm} ч</b></span><span>Часы по табелю (отработано): <b>{R.hours ? h3(R.hours.tabel) : '—'} ч</b> <span class="muted">— оклад (вид 7) = ставка × часы табеля, не норма</span></span><span>Норма квартала: <b>{quarterNorm} ч</b></span><span>Норма года: <b>{C.year_total} ч</b></span>
             <span>Тариф: <b>{fmtRub(tariff)}</b></span><span>Часовая ставка: <b>{R.rate ? R.rate.toLocaleString('ru-RU', { maximumFractionDigits: 6 }) + ' ₽' : '—'}</b> <span class="muted">(тариф × 3 ÷ норма квартала)</span></span>
             <span>Оклад при полной норме месяца: <b>{fmtRub(R.fullSalary)}</b></span>
           </div>
@@ -115,14 +118,14 @@ export function PayPage() {
       </Card>
 
       <Card>
-        <div class="row wrap"><h3 class="grow" style="margin:0">Мои данные</h3><Btn kind="secondary" onClick={() => setEdit(!edit)}>{edit ? 'Свернуть' : 'Изменить'}</Btn></div>
-        <div class="kv small"><span>Стаж: <b>{sen.years != null ? `${sen.years} полн. лет` : 'не указан'}</b></span><span>Выслуга: <b>{sen.pct} %</b> <span class="muted">({sen.basis})</span></span><span>Класс: <b>{cls.cls ? `${cls.cls}-й (${cls.pct} %)` : 'не указан'}</b></span><span>Профсоюз: <b>{P.union_member === false ? 'нет' : 'да'}</b></span><span>Старший машинист: <b>{(P.senior_history || []).filter((x) => x.from).length ? (P.senior_history || []).filter((x) => x.from).map((x) => `с ${fmtD(x.from)}${x.to ? ' по ' + fmtD(x.to) : ''}`).join('; ') : 'нет'}</b></span></div>
+        <div class="row wrap"><h3 class="grow" style="margin:0">Мои данные</h3><a class="btn btn-ghost" href="#/metro/cabinet">Изменить в личном кабинете</a><Btn kind="secondary" onClick={() => setEdit(!edit)}>{edit ? 'Свернуть' : 'Изменить'}</Btn></div>
+        <div class="kv small"><span>Стаж: <b>{sen.years != null ? `${sen.years} полн. лет` : 'не указан'}</b></span><span>Выслуга: <b>{sen.pct} %</b> <span class="muted">({sen.basis})</span></span><span>Класс: <b>{cls.cls ? `${cls.cls}-й (${cls.pct} %)` : 'не указан'}</b></span><span>Профсоюз: <b>{P.union_member === true ? 'да' : P.union_member === false ? 'нет' : 'не указан (взнос не удерживается)'}</b></span><span>Старший машинист: <b>{(P.senior_history || []).filter((x) => x.from).length ? (P.senior_history || []).filter((x) => x.from).map((x) => `с ${fmtD(x.from)}${x.to ? ' по ' + fmtD(x.to) : ''}`).join('; ') : 'нет'}</b></span></div>
         {edit && <div class="pay-prof">
           <Field label="Тариф (оклад), ₽" hint="По ТЗ — 60 501"><NumIn value={P.tariff ?? ''} label="Тариф" onInput={(v) => setProf({ ...P, tariff: num(v) })} /></Field>
           <Field label="Дата начала непрерывного стажа"><input type="date" value={P.seniority_start || ''} onInput={(e) => setProf({ ...P, seniority_start: e.target.value || null })} /></Field>
           <label class="row" style="gap:8px"><input type="checkbox" checked={!!P.young_specialist} onChange={(e) => setProf({ ...P, young_specialist: e.target.checked })} /> Молодой специалист (отмечается вручную по кадровому решению)</label>
           <Field label="Класс квалификации"><select value={P.cls || ''} onChange={(e) => setProf({ ...P, cls: Number(e.target.value) || null })}><option value="">Нет</option><option value="3">3-й класс — 5 %</option><option value="2">2-й класс — 10 %</option><option value="1">1-й класс — 15 %</option></select></Field>
-          <label class="row" style="gap:8px"><input type="checkbox" checked={P.union_member !== false} onChange={(e) => setProf({ ...P, union_member: e.target.checked })} /> Член профсоюза (удержание 1 %)</label>
+          <label class="row" style="gap:8px"><input type="checkbox" checked={P.union_member === true} onChange={(e) => setProf({ ...P, union_member: e.target.checked })} /> Член профсоюза (удержание 1 %)</label>
           <HistoryEdit title="Старший машинист (назначения; 5 % от вида 7 — с 01.01.2027)" rows={P.senior_history || []} cols={[['from', 'Дата начала', 'date'], ['to', 'Дата окончания (включительно, необяз.)', 'date'], ['basis', 'Основание (приказ)', 'text']]} onChange={(v) => setProf({ ...P, senior_history: v })} />
           <HistoryEdit title="История тарифа" rows={P.tariff_history || []} cols={[['from', 'С даты', 'date'], ['tariff', 'Тариф, ₽', 'num']]} onChange={(v) => setProf({ ...P, tariff_history: v })} />
           <HistoryEdit title="История класса" rows={P.class_history || []} cols={[['from', 'С даты', 'date'], ['cls', 'Класс (1–3)', 'num']]} onChange={(v) => setProf({ ...P, class_history: v })} />
@@ -147,19 +150,19 @@ export function PayPage() {
       </Card>
 
       {R.error ? <Card><p class="warn">{R.error}</p></Card> : <Card class="pay-table-card">
-        <h3 style="margin-top:0">Начисления</h3>
+        <div class="row"><h3 class="grow" style="margin-top:0">Начисления</h3><FeedbackButton kind="pay" refId={ym} compact fields={['Формула строки', 'Часы', 'Процент', 'Норма', 'Другое']} context={{ place: `Метрополитен → Расчёт зарплаты → ${ym}`, month: ym }} /></div>
         <div class="table-scroll"><table class="table pay-table">
           <thead><tr><th>Вид</th><th>Начисление</th><th>Часы</th><th>Рассчитано</th><th>По квитку</th><th>Разница</th></tr></thead>
           <tbody>{R.lines.map((l) => { const qv = num(S[QK(l.code)]); const diff = qv != null ? Math.round((qv - l.amount) * 100) / 100 : null; return [
             <tr key={l.code + l.title} onClick={() => setOpen(open === l.code ? null : l.code)} class={open === l.code ? 'open' : ''}>
-              <td>{l.code}</td><td><b>{l.title}</b>{l.confirmed && <Badge tone="gray">по квитку</Badge>}{l.auto && <Badge tone="blue">авто</Badge>}{l.note && <div class="small warn-text">{l.note}</div>}
+              <td>{l.code}</td><td><b>{l.title}</b>{l.confirmed && <Badge tone="gray">по квитку</Badge>}{l.auto && <Badge tone="blue">авто</Badge>}{l.extra && (l.code === '113' || l.code === '85.285') && <Badge tone="orange">не рассчитывается автоматически</Badge>}{l.note && <div class="small warn-text">{l.note}</div>}
                 {l.code === '11' && <label class="row small" style="gap:6px;margin-top:4px" onClick={(e) => e.stopPropagation()}><input type="checkbox" checked={!!S.bonus_ot} onChange={(e) => setS('bonus_ot', e.target.checked)} /> Начислять премию на сверхурочные</label>}</td>
               <td>{l.hours != null ? h3(l.hours) : '—'}</td><td>{fmtRub(l.amount)}</td>
               <td onClick={(e) => e.stopPropagation()}><NumIn value={S[QK(l.code)]} label={`По квитку: ${l.title}`} onInput={(v) => setS(QK(l.code), v)} /></td>
               <td>{diff == null ? '—' : <span class={diff ? 'warn-text' : ''}>{diff > 0 ? '+' : ''}{fmtRub(diff)}</span>}</td></tr>,
             open === l.code && <tr key={l.code + 'd'} class="detail"><td colSpan={6} class="small">
               {l.formula && <div><b>Формула:</b> {l.formula}</div>}
-              {l.code === '11' && <div><b>База премии:</b> {fmtRub(R.bonus.base)} × {R.bonus.pct} % = {fmtRub(l.calc)}{R.bonus.overtime_included ? ' (со сверхурочными)' : ''}{l.adjust ? ` · корректировка ${fmtRub(l.adjust)}${l.adjust_note ? ' — ' + l.adjust_note : ''}` : ''}</div>}
+              {l.code === '11' && <div><b>База премии:</b> {fmtRub(R.bonus.base)} × {R.bonus.pct} % = {fmtRub(l.calc)}{R.bonus.overtime_included ? ' (со сверхурочными)' : ''}{l.cut_pct ? ` · снижение ${l.cut_pct} % (−${fmtRub(l.cut)}) → ${fmtRub(rub(l.calc - l.cut))}` : ''}{l.adjust ? ` · корректировка ${fmtRub(l.adjust)}${l.adjust_note ? ' — ' + l.adjust_note : ''}` : ''}</div>}
               {l.code === '44' && <div><b>База РК:</b> {fmtRub(l.base)} × 15 %</div>}
               {l.pcts && <div><b>Процент:</b> {l.pcts.map((x) => `${x.pct} %${x.from ? ' с ' + x.from : ''}${x.basis ? ' (' + x.basis + ')' : ''}`).join('; ')}</div>}
               {l.calc != null && l.code === '49' && <div><b>По формуле:</b> {fmtRub(l.calc)}</div>}
@@ -169,28 +172,33 @@ export function PayPage() {
             </td></tr>]; })}</tbody>
           <tfoot><tr><td colSpan={3}><b>Начислено</b></td><td><b>{fmtRub(R.accrued)}</b></td><td colSpan={2} /></tr></tfoot>
         </table></div>
-        <details class="small" open={!!(S.ot1 || S.seniority || S.bonus_adjust || (S.extra || []).length)}><summary>Необязательные уточнения и прочие начисления</summary>
+        <details class="small" open={!!(S.ot1 || S.seniority || S.bonus_adjust || S.bonus_cut_pct || (S.extra || []).length)}><summary>Необязательные уточнения и прочие начисления</summary>
           <p class="small muted">Оклад, доплаты, выслуга, сверхурочные, премия, РК, НДФЛ и профвзнос считаются сами. Здесь — только отпуск и больничный (формулы среднего нет) или замена суммы, если она в квитке другая.</p>
           <div class="pay-prof">
             <Field label="Сверхурочные, часы" hint={otAuto ? `Автоматически: ${h3(otAuto.hours)} ч` : 'Пусто — считается автоматически в последнем месяце квартала'}><NumIn value={S.ot_hours} label="Сверхурочные часы" ph={otAuto ? h3(otAuto.hours) : 'Авто'} onInput={(v) => setS('ot_hours', v)} /></Field>
             <Field label="Вид 72.74 — оплата сверхурочных, ₽" hint="Пусто — С × ч × 1,12"><NumIn value={S.ot1} label="72.74" onInput={(v) => setS('ot1', v)} /></Field>
             <Field label="Вид 73.76 — доплата за сверхурочные, ₽" hint="Пусто — С × ч × 1,12"><NumIn value={S.ot2} label="73.76" onInput={(v) => setS('ot2', v)} /></Field>
             <Field label="Заменить выслугу вручную, ₽" hint="Необязательно. По умолчанию: % выслуги × (оклад × 1,12 + обе строки сверхурочных)"><NumIn value={S.seniority} label="Замена выслуги" ph="Считается сама" onInput={(v) => setS('seniority', v)} /></Field>
+            <Field label="Снижение премии за месяц, %" hint={`0–100, по умолчанию 0. Исходная премия ${fmtRub(R.bonus?.calc)}${R.bonus?.cut_pct ? `, снижение ${R.bonus.cut_pct} % = −${fmtRub(R.bonus.cut)}, после снижения ${fmtRub(rub(R.bonus.calc - R.bonus.cut))}` : ''}`}><NumIn value={S.bonus_cut_pct} label="Снижение премии, %" ph="0" onInput={(v) => { const n = num(v); if (n != null && (n < 0 || n > 100)) { toast('Снижение премии — число от 0 до 100', 'error'); return; } setS('bonus_cut_pct', v); }} /></Field>
             <Field label="Корректировка премии, ₽"><NumIn value={S.bonus_adjust} label="Корректировка премии" onInput={(v) => setS('bonus_adjust', v)} /></Field>
             <Field label="Основание корректировки"><input value={S.bonus_adjust_note || ''} onInput={(e) => setS('bonus_adjust_note', e.target.value)} /></Field>
-            <HistoryEdit title="Прочие начисления (отпуск, больничный и т. п.)" rows={S.extra || []} cols={[['code', 'Вид', 'text'], ['title', 'Название', 'text'], ['amount', 'Сумма, ₽', 'num'], ['district', 'РК', 'bool'], ['union', 'В базу профвзноса', 'bool']]} onChange={(v) => setS('extra', v)} />
+            <div class="small warn" style="grid-column:1/-1">Больничный (вид 113, дни за счёт работодателя) и донорские дни (вид 85.285) <b>не рассчитываются автоматически</b> — средний заработок сайт не знает. Введите суммы из листка; по умолчанию без районного коэффициента и без профвзноса.</div>
+            <div class="row wrap" style="gap:6px;grid-column:1/-1">{MANUAL_KINDS.map((k) => <Btn key={k.code} kind="ghost" onClick={() => setS('extra', [...(S.extra || []), { code: k.code, title: k.title, amount: '', district: false, union: false }])}>+ {k.code} · {k.title}</Btn>)}</div>
+            <HistoryEdit title="Прочие начисления — не рассчитываются автоматически (отпуск, больничный, донорские и т. п.)" rows={S.extra || []} cols={[['code', 'Вид', 'text'], ['title', 'Название', 'text'], ['amount', 'Сумма, ₽', 'num'], ['district', 'РК', 'bool'], ['union', 'В базу профвзноса', 'bool']]} onChange={(v) => setS('extra', v)} />
           </div>
         </details>
       </Card>}
 
       {SD.diffs.length > 0 && <Card class="slip-diff"><b>Расхождение с расчётным листком</b>
-        <table class="table small"><thead><tr><th>Строка</th><th>Сайт</th><th>Листок</th><th>Разница</th></tr></thead><tbody>{SD.diffs.map((x) => <tr key={x.code}><td>{x.code} · {x.title}</td><td>{fmtRub(x.site)}</td><td>{fmtRub(x.slip)}</td><td class="warn-text">{x.diff > 0 ? '+' : ''}{fmtRub(x.diff)}</td></tr>)}</tbody></table>
+        <table class="table small"><thead><tr><th>Строка</th><th>По расчёту</th><th>По листку</th><th>Разница</th><th>Статус</th></tr></thead><tbody>{SD.diffs.map((x) => { const ln = R.lines.find((l) => l.code === x.code); const st = x.code === 'ndfl' ? 'diff' : slipStatus(ln, x.slip); return <tr key={x.code}><td>{x.code} · {x.title}{ln?.formula ? <div class="muted">{ln.formula}</div> : null}</td><td>{fmtRub(x.site)}</td><td>{fmtRub(x.slip)}</td><td class="warn-text">{x.diff > 0 ? '+' : ''}{fmtRub(x.diff)}</td><td>{SLIP_STATUS[st] || SLIP_STATUS.unclear}</td></tr>; })}</tbody></table>
+        <div class="small muted">Совпавшие строки: {SD.matched} · Снижение премии: {R.bonus?.cut_pct ? `${R.bonus.cut_pct} %` : 'нет'}{S.bonus_adjust ? ` · корректировка ${fmtRub(num(S.bonus_adjust))}${S.bonus_adjust_note ? ' — ' + S.bonus_adjust_note : ''}` : ''}</div>
         {SD.hints.length > 0 && <ul class="small">{SD.hints.map((h) => <li key={h}>{h}</li>)}</ul>}
         {hint && <div class="small ai-hint"><b>Подсказка ИИ:</b> {hint}<div class="muted">Предположение, а не вывод — проверьте по листку.</div></div>}</Card>}
+      {!R.error && <ExtraShift input={input} focus={extraFocus} night={m.data?.night} evening={EVENING} />}
       {!R.error && <Card>
         <h3 style="margin-top:0">Удержания и к выплате</h3>
         <div class="table-scroll"><table class="table"><tbody>
-          <tr><td>НДФЛ 13 %{R.withholding.ndfl_actual ? ' (фактически удержанный)' : ' (расчётно, до рубля)'}</td><td>{fmtRub(R.withholding.ndfl)}</td><td><NumIn value={S.ndfl} label="НДФЛ по квитку" ph="Фактический НДФЛ" onInput={(v) => setS('ndfl', v)} /></td></tr>
+          <tr><td>НДФЛ 13 % <span class="small muted">(15 % с дохода за год свыше 2,4 млн ₽ — при расчёте нарастающим итогом)</span>{R.withholding.ndfl_high ? <Badge tone="orange">доход за год выше 2,4 млн — часть по 15 %</Badge> : null}{R.withholding.ndfl_actual ? ' (фактически удержанный)' : ' (расчётно, до рубля)'}</td><td>{fmtRub(R.withholding.ndfl)}</td><td><NumIn value={S.ndfl} label="НДФЛ по квитку" ph="Фактический НДФЛ" onInput={(v) => setS('ndfl', v)} /></td></tr>
           <tr class="small"><td colSpan={3}><details open={S.ytd_income_prev != null && S.ytd_income_prev !== ''}><summary>НДФЛ нарастающим итогом с начала года{R.withholding.ndfl_method === 'ytd' ? ` · налог с дохода за год ${fmtRub(R.withholding.income_ytd)}` : ' · для расчёта введите данные прошлых месяцев (в январе — не нужно)'}</summary>
             <div class="row wrap" style="gap:8px;align-items:flex-end"><Field label="Доход с начала года до этого месяца, ₽" hint="По расчётному листку: «налогооблагаемый доход нарастающим»"><NumIn value={S.ytd_income_prev} label="Доход прошлых месяцев" onInput={(v) => setS('ytd_income_prev', v)} /></Field>
             <Field label="НДФЛ, удержанный за прошлые месяцы, ₽" hint="Пусто — налог, округлённый с этого дохода"><NumIn value={S.ytd_ndfl_prev} label="НДФЛ прошлых месяцев" onInput={(v) => setS('ytd_ndfl_prev', v)} /></Field></div></details></td></tr>
@@ -207,6 +215,36 @@ export function PayPage() {
       <p class="small muted"><a href={`#/metro/pay-legacy?m=${ym}`}>Прежний конструктор формул</a></p>
     </div>
   );
+}
+
+// ТЗ 06.12, стр. 8: «На сколько изменится зарплата, если выйти в выходной» — месяц считается дважды, табель не меняется
+function ExtraShift({ input, focus, night, evening }) {
+  const [d, setD] = useState({ date: '', start: '', end: '', hours: '' });
+  const ref = useRef(null);
+  useEffect(() => { if (focus && ref.current) ref.current.scrollIntoView({ block: 'start' }); }, [focus]);
+  const h = d.date ? extraShiftHours(d, { night: night || undefined, evening }) : null;
+  const inMonth = d.date && d.date.slice(0, 7) === input.month;
+  const res = h && !h.error && inMonth ? extraScenario(computeMonth, input, { date: d.date, tabel: h.tabel, night: h.night, evening: h.evening }) : null;
+  const row = (t, k, f = fmtRub) => <tr key={k}><td>{t}</td><td>{f(res.now[k])}</td><td>{f(res.with[k])}</td><td><b>{res.diff[k] > 0 ? '+' : ''}{f(res.diff[k])}</b></td></tr>;
+  return (<Card><div ref={ref} id="extra" />
+    <h3 style="margin-top:0">Дополнительная смена (прогноз)</h3>
+    <p class="small muted">Выберите свой выходной и время смены — месяц пересчитается дважды: по текущему графику и со сменой. В табель ничего не записывается.</p>
+    <div class="row wrap" style="gap:8px;align-items:flex-end">
+      <Field label="Дата выходного"><input type="date" value={d.date} min={input.month + '-01'} max={input.month + '-31'} onInput={(e) => setD({ ...d, date: e.target.value })} /></Field>
+      <Field label="Начало"><input placeholder="ЧЧ:ММ" value={d.start} onInput={(e) => setD({ ...d, start: e.target.value })} /></Field>
+      <Field label="Конец"><input placeholder="ЧЧ:ММ" value={d.end} onInput={(e) => setD({ ...d, end: e.target.value })} /></Field>
+      <Field label="или часы"><input inputMode="decimal" value={d.hours} onInput={(e) => setD({ ...d, hours: e.target.value })} /></Field>
+    </div>
+    {d.date && !inMonth && <p class="warn small">Дата вне выбранного месяца — переключите месяц вверху страницы.</p>}
+    {h?.error && <p class="warn small">{h.error}</p>}
+    {h && !h.error && <p class="small">Табельные часы {h3(h.tabel)} · вечерние {h3(h.evening)} · ночные {h3(h.night)}{h.crossesMidnight ? ' · смена переходит через полночь' : ''}</p>}
+    {res?.conflict && <p class="warn small">{res.conflict}</p>}
+    {res?.error && <p class="warn small">{res.error}</p>}
+    {res && res.now && <><div class="table-scroll"><table class="table small"><thead><tr><th /><th>Сейчас</th><th>Со сменой</th><th>Разница</th></tr></thead><tbody>
+      {row('Часы', 'hours', (x) => h3(x) + ' ч')}{row('Начислено', 'accrued')}{row('Удержания', 'withheld')}{row('На руки', 'net')}</tbody></table></div>
+      {res.lines.length > 0 && <details class="small"><summary>Вклад строк</summary><ul>{res.lines.map((l) => <li key={l.code}>{l.code} · {l.title}: {l.diff > 0 ? '+' : ''}{fmtRub(l.diff)}</li>)}</ul></details>}
+      <p class="small muted">Личный выходной сам по себе отдельной надбавки не даёт (0 ₽); праздник, ручные настройки и подтверждённые сверхурочные — по действующим правилам.</p></>}
+  </Card>);
 }
 
 function HistoryEdit({ title, rows, cols, onChange }) {

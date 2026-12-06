@@ -4,7 +4,7 @@ import { hourlyRate, computeMonth, computeAdvance, seniorityOn, serviceYears, ru
 import { normsFromXmlcalendar, checkPublished } from '../../web/src/lib/normcal.js';
 import { typeOf, parseTabel, sumTabel } from '../../web/src/lib/shifts-core.js';
 
-const OCT = { month: '2026-10', tariff: 60501, quarterNorm: 511, monthNorm: 176, profile: { seniority_start: '2024-05-01' } };
+const OCT = { month: '2026-10', tariff: 60501, quarterNorm: 511, monthNorm: 176, profile: { seniority_start: '2024-05-01', union_member: true } };
 describe('ставка и оклад (стр. 10)', () => {
   it('IV квартал 2026: оклад по норме 62 513,75 / 56 475,49 / 62 513,75; итого 181 503,00 до округления', () => {
     const C = hourlyRate(60501, 511);
@@ -37,7 +37,7 @@ describe('октябрь 2026 по квитку (стр. 12–15)', () => {
   });
 });
 describe('сентябрь 2026: премия и галочка (стр. 14)', () => {
-  const S = { month: '2026-09', tariff: 60501, quarterNorm: 528, monthNorm: 176, override: { tabel: 115.6, night: 12.6, evening: 36, split: 71.2 }, profile: { seniority_start: '2024-05-01' },
+  const S = { month: '2026-09', tariff: 60501, quarterNorm: 528, monthNorm: 176, override: { tabel: 115.6, night: 12.6, evening: 36, split: 71.2 }, profile: { seniority_start: '2024-05-01', union_member: true },
     confirmed: { overtime_hours: 6.5 } };
   it('галочка снята: база 57 200,41 → 22 880,16', () => { const r = computeMonth(S); expect(r.bonus.base).toBe(57200.41); expect(r.bonus.amount).toBe(22880.16); });
   it('галочка установлена: (57 200,41 + 2 502,54 × 2) × 40% = 24 882,20; РК 13 954,37; начислено 106 983,48; остаток 51 971,88', () => {

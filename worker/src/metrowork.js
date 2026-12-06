@@ -18,10 +18,11 @@ const setting = (c, key, def) => cached(c, 'set:' + key, async () => J((await c.
 export const templatesAll = (c) => cached(c, 'shift:tpl', async () => (await c.env.DB.prepare('SELECT * FROM shift_templates ORDER BY code, valid_from, id').all()).results.map(tplOut));
 const ymOk = (m) => /^\d{4}-\d{2}$/.test(m || '');
 const dateOk = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d || '');
-// Чьи данные: свои — машинисту (направление «Метрополитен»); чужие — только с правом pay.view. Футбольным ролям — нет.
+// Чьи данные: свои — машинисту (направление «Метрополитен»); чужие — только главному администратору (ТЗ 06.12, стр. 6:
+// инструктор, старший, нарядчик и дополнительный администратор видят только свои данные). Футбольным ролям — нет.
 function targetUser(c) {
   const u = c.get('user'), q = Number(c.req.query('user_id') || 0);
-  if (q && q !== u.id) return can(u, 'pay.view') ? q : null;
+  if (q && q !== u.id) return u.is_owner ? q : null;
   return u.sections.has('metro') ? u.id : null;
 }
 const deny = (c) => c.json({ error: 'Личный график и расчёт доступны машинисту и явно уполномоченным ролям' }, 403);
@@ -227,7 +228,8 @@ metroWork.put('/pay/profile', async (c) => {
   const uid = targetUser(c); if (!uid) return deny(c);
   const b = await c.req.json();
   const allowed = ['salary', 'rate_hour', 'norm_hours', 'rate_method', 'seniority_start', 'periods', 'class_pct', 'seniority_base', 'harm_pct', 'bonus_pct', 'evening_pct', 'split_pct', 'night_pct', 'note',
-    'periods_years', 'tariff', 'tariff_history', 'young_specialist', 'seniority_history', 'cls', 'class_history', 'union_member', 'senior_history'];
+    'periods_years', 'tariff', 'tariff_history', 'young_specialist', 'seniority_history', 'cls', 'class_history', 'union_member', 'senior_history',
+    'cls_date', 'service_initial_years', 'service_initial_months', 'service_initial_date'];
   const obj = Object.fromEntries(allowed.filter((k) => k in b).map((k) => [k, b[k]]));
   // старший машинист: назначения [{from, to?, basis?}] — проверка дат; журнал прежних значений хранится в профиле (история не теряется)
   if ('senior_history' in obj) {
@@ -245,6 +247,23 @@ metroWork.put('/pay/profile', async (c) => {
   await c.env.DB.prepare('INSERT INTO pay_profiles (user_id, data) VALUES (?, ?) ON CONFLICT(user_id) DO UPDATE SET data=excluded.data WHERE pay_profiles.data IS NOT excluded.data').bind(uid, data).run();
   return c.json({ ok: true });
 });
+// ТЗ 06.12, стр. 6–7: личный кабинет — записи смен за год или за всё время, листки (выплаты), профиль. Только свои данные
+// (или главный администратор в режиме просмотра ?user_id=).
+metroWork.get('/cabinet', async (c) => {
+  const uid = targetUser(c); if (!uid) return deny(c);
+  const y = c.req.query('year') || 'all';
+  if (y !== 'all' && !/^\d{4}$/.test(y)) return c.json({ error: 'Год' }, 400);
+  const [from, to] = y === 'all' ? ['0000-00-00', '9999-12-31'] : [`${Number(y) - 1}-12-31`, `${Number(y) + 1}-01-01`];
+  const [rows, slips, prof, range, cal0, pay] = await Promise.all([
+    c.env.DB.prepare('SELECT date, kind, template_id, data FROM shift_entries WHERE user_id=? AND date BETWEEN ? AND ? ORDER BY date LIMIT 4000').bind(uid, from, to).all(),
+    c.env.DB.prepare('SELECT month, lines FROM payslips WHERE user_id=? AND month BETWEEN ? AND ? ORDER BY month').bind(uid, from.slice(0, 7), to.slice(0, 7)).all(),
+    c.env.DB.prepare('SELECT data FROM pay_profiles WHERE user_id=?').bind(uid).first(),
+    c.env.DB.prepare('SELECT MIN(date) first, MAX(date) last, COUNT(*) n FROM shift_entries WHERE user_id=?').bind(uid).first(),
+    setting(c, 'work_calendar', WORKCAL_DEFAULT), setting(c, 'pay', DEFAULT_PAY),
+  ]);
+  c.header('Cache-Control', 'private, no-store');
+  return c.json({ user_id: uid, year: y, range, entries: rows.results.map((r) => ({ ...r, data: J(r.data, {}) })), slips: slips.results.map((r) => ({ month: r.month, lines: J(r.lines, {}) })), profile: J(prof?.data, {}), calendar: cal0, night: pay.night || DEFAULT_PAY.night, evening: eveningRule(pay) });
+});
 metroWork.put('/pay/slip', async (c) => {
   const uid = targetUser(c); if (!uid) return deny(c);
   const b = await c.req.json();
@@ -257,6 +276,8 @@ metroWork.put('/pay/slip', async (c) => {
     const n = typeof v === 'string' ? Number(v.replace(',', '.').replace(/\s/g, '')) : Number(v);
     if (v !== '' && v != null && Number.isFinite(n)) lines[k] = n; // пусто — «Не введено»
   }
+  // снижение премии за месяц, % — хранится на сотрудника + месяц (строка листка месяца), только 0–100
+  if ('bonus_cut_pct' in lines && !(lines.bonus_cut_pct >= 0 && lines.bonus_cut_pct <= 100)) return c.json({ error: 'Снижение премии — число от 0 до 100' }, 400);
   const s = JSON.stringify(lines);
   await c.env.DB.prepare('INSERT INTO payslips (user_id, month, lines) VALUES (?,?,?) ON CONFLICT(user_id, month) DO UPDATE SET lines=excluded.lines WHERE payslips.lines IS NOT excluded.lines').bind(uid, b.month, s).run();
   return c.json({ ok: true });
@@ -480,7 +501,7 @@ metroWorkAdmin.put('/pay', requirePerm('pay.view', 'metro.edit'), async (c) => {
   if (b.calendar && !c.get('user')?.is_owner && JSON.stringify(b.calendar) !== JSON.stringify(await setting(c, 'work_calendar', WORKCAL_DEFAULT))) return c.json({ error: 'Праздничные даты меняет только главный администратор' }, 403);
   if (b.pay) await saveSetting(c, 'pay', b.pay); if (b.calendar && c.get('user')?.is_owner) await saveSetting(c, 'work_calendar', b.calendar); if (b.shift_types) await saveSetting(c, 'shift_types', b.shift_types); return c.json({ ok: true }); });
 // Машинисты для просмотра уполномоченными ролями
-metroWorkAdmin.get('/pay/users', requirePerm('pay.view'), async (c) => c.json({ items: (await c.env.DB.prepare("SELECT DISTINCT u.id, u.full_name FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE r.section='metro' AND u.active=1 ORDER BY u.full_name").all()).results }));
+metroWorkAdmin.get('/pay/users', requirePerm('pay.view'), async (c) => !c.get('user').is_owner ? c.json({ items: [] }) : c.json({ items: (await c.env.DB.prepare("SELECT DISTINCT u.id, u.full_name FROM users u JOIN user_roles ur ON ur.user_id=u.id JOIN roles r ON r.id=ur.role_id WHERE r.section='metro' AND u.active=1 ORDER BY u.full_name").all()).results }));
 // Изменения инструкций
 const CH_FIELDS = ['doc_id', 'edition', 'clause', 'old_text', 'new_text', 'effective_date', 'old_page', 'new_page', 'link', 'question_id', 'status'];
 metroWorkAdmin.get('/changes', editor, async (c) => c.json({ items: (await c.env.DB.prepare('SELECT ch.*, d.code doc_code FROM doc_changes ch JOIN documents d ON d.id=ch.doc_id ORDER BY ch.id DESC').all()).results }));

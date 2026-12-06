@@ -14,7 +14,7 @@ const setting = (c, key, def) => cached(c, 'set:' + key, async () => J((await c.
 // ===== B8: сообщить о неточности =====
 export const feedbackRoutes = new Hono();
 feedbackRoutes.use('*', requireAuth());
-const FB_KINDS = ['question', 'lecture', 'map', 'memo', 'shift', 'handbook', 'node', 'video', 'change', 'other'];
+const FB_KINDS = ['question', 'lecture', 'map', 'memo', 'shift', 'handbook', 'node', 'video', 'change', 'schedule', 'station', 'pay', 'safety', 'about', 'other'];
 const isFbAdmin = (u) => can(u, 'admin.users') || can(u, 'metro.edit') || can(u, 'football.edit') || u.is_owner;
 feedbackRoutes.post('/', async (c) => {
   const u = c.get('user');

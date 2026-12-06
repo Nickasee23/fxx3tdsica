@@ -61,3 +61,23 @@ export function removedByOp(ops, removed) {
   }
   return { map, loose };
 }
+
+/**
+ * ТЗ 06.12, стр. 11: компактное «Примечание» под раскладкой вместо красных отметок в строках.
+ * Записи администратора (settings barank_notes) имеют приоритет над выведенными из ведомостей по той же поездке;
+ * правка одной записи не трогает другие. Ненадёжная старая привязка — исходный текст для сверки (legacy_text).
+ */
+export function barankaNotes(code, { removed = [], added = [] } = {}, adminItems = [], nOf = () => null) {
+  const c = normY(code), out = [], seen = new Set();
+  const ord = (n) => (n ? `${n}-ю «баранку»` : "«баранку»");
+  for (const x of adminItems || []) {
+    if (normY(x.code) !== c && normY(x.taker) !== c) continue;
+    if (x.trip) seen.add(x.trip);
+    const text = x.legacy_text && !x.time ? x.legacy_text
+      : `${x.time ? `В ${x.time} ` : ''}${ord(x.n)} явки ${x.code}${x.version ? ` (${x.version})` : ''} забирает ${x.taker ? (/^\d/.test(x.taker) ? `явка ${x.taker}` : x.taker) : '—'}${x.route ? ` · маршрут ${x.route}` : ''}${x.track ? ` · путь ${x.track}` : ''}${x.dates || x.days ? ` · ${x.dates || x.days}` : ''}${x.comment ? `. ${x.comment}` : ''}`;
+    out.push({ id: x.id, text: text.charAt(0).toUpperCase() + text.slice(1), admin: true, item: x, check: !!x.legacy_text && !x.time });
+  }
+  for (const x of removed) { if (seen.has(x.trip)) continue; const t = `В ${x.time} ${ord(nOf(x))} явки ${code} забирает явка ${x.by} · рейс ${x.route}${x.track ? `, путь ${x.track}` : ''}`; out.push({ id: 'r:' + x.trip, text: t, trip: x.trip, conflict: x.conflict, source: x.sheet }); }
+  for (const x of added) { if (seen.has(x.trip)) continue; out.push({ id: 'a:' + x.trip, text: `В ${x.time} явка ${code} забирает рейс ${x.route}${x.track ? `, путь ${x.track}` : ''} вместо явки ${x.from}`, trip: x.trip, conflict: x.conflict, source: x.sheet }); }
+  return out;
+}

@@ -9,7 +9,7 @@ import { computePay, codeMatch, VARS, EVENING_RULE } from '../lib/pay-core.js';
 import { holidaySet, withHolidayModes } from '../lib/workcal.js';
 import { FeedbackButton } from '../lib/feedback.jsx';
 import { tx } from '../lib/texts.js';
-import { baranki, barankiWord, removedByOp, ordinal } from '../lib/sheets-core.js';
+import { baranki, barankiWord, removedByOp, ordinal, barankaNotes } from '../lib/sheets-core.js';
 import { layoutNotice, layoutsOf } from '../lib/layouts.js';
 
 export function LayoutNotice({ settings, date }) {
@@ -324,7 +324,7 @@ export function ExplainList() {
 }
 const OP_ICON = { work: 'train', sub: 'repeat', turn: 'route', move: 'walk', gd: 'home', pz: 'book', tech: 'coffee', lunch: 'coffee', special: 'coffee', medical: 'checkcircle', other: 'info' };
 export function ExplainPage({ id }) {
-  const { settings } = useApp();
+  const { settings, user } = useApp();
   const r = useAsync(() => api('/api/metro/work/explanations/' + id), [id]);
   const sh = useAsync(() => api('/api/metro/work/sheets').catch(() => ({ items: [] })), []);
   if (r.loading) return <Loading />;
@@ -350,21 +350,15 @@ export function ExplainPage({ id }) {
         <div key={o.i} class={`op op-${o.type || 'other'} ${o.group ? 'in-group' : ''} ${o.unclear ? 'unclear' : ''}`}>
           <div class="op-top"><Icon name={OP_ICON[o.type] || 'info'} size={18} /><b class="op-time">{o.start}–{o.end}</b>{o.nextDay && <span class="badge badge-blue">следующий день</span>}{o.baranki > 0 && <span class="badge badge-orange">{barankiWord(o.baranki)}</span>}<span class="op-min">{o.min != null ? `${o.min} мин` : ''}</span></div>
           <div class="op-label">{o.label}</div>
-          {(o.baranki > 0 || rb.map.has(o.i)) && <div class="op-laps">{Array.from({ length: Math.max(Number(o.baranki) || 0, ...(rb.map.get(o.i) || []).map((x) => x.n)) }, (_, j) => j + 1).map((n) => { const rm = (rb.map.get(o.i) || []).filter((x) => x.n === n); return <div key={n} class={`op-lap ${rm.length ? 'removed' : ''}`}><span>{ordinal(n)} «баранка»</span>
-            {rm.map((x) => <span key={x.trip} class="lap-removed"><span class="red-mark" aria-hidden="true">✕</span> <b>Снята {ordinal(n)} «баранка» · едет явка {x.by}</b> <span class="small">рейс {x.route} в {x.time}{x.track ? `, путь ${x.track}` : ''}</span>{x.conflict && <span class="badge badge-orange">Требует сверки</span>} <button class="link-btn" onClick={() => goTransfer(tid(x))}>Подробнее о передаче ↓</button></span>)}</div>; })}</div>}
+          {(o.baranki > 0 || rb.map.has(o.i)) && <div class="op-laps">{Array.from({ length: Math.max(Number(o.baranki) || 0, ...(rb.map.get(o.i) || []).map((x) => x.n)) }, (_, j) => j + 1).map((n) => { return <div key={n} class="op-lap"><span>{ordinal(n)} «баранка»</span></div>; })}</div>}
           {(o.from || o.to || o.path_in || o.path_out) && <div class="small">{o.from || o.path_in ? `Сесть: ${o.from || '—'}${o.path_in ? `, путь ${o.path_in}` : ''}. ` : ''}{o.to || o.path_out ? `Выйти: ${o.to || '—'}${o.path_out ? `, путь ${o.path_out}` : ''}.` : ''}</div>}
           {o.note && <div class="small muted">Примечание: {o.note}</div>}
           {o.unclear && <div class="small warn-text">Поле на уточнении: {o.unclear}</div>}
           <FeedbackButton compact kind="shift_op" refId={`${e.id}:${o.i}`} version={e.updated_at} context={{ code: e.code, row: o.i + 1, label: o.label }} />
         </div>))}</div>
-      {(() => { const b = bar; if (!b.removed.length && !b.added.length) return null; const nOf = (x) => [...rb.map.values()].flat().find((y) => y.trip === x.trip)?.n; return <Card><b>Баранки по ведомости пути</b>
-        {b.removed.map((x, i) => <details key={'r' + i} id={tid(x)} class="baranka removed"><summary><span class="red-mark" aria-hidden="true">✕</span> <b>{nOf(x) ? `Снята ${ordinal(nOf(x))} «баранка»` : 'Баранка снята'} · едет явка {x.by}</b> — рейс {x.route} в {x.time}{x.track ? `, путь ${x.track}` : ''}{x.conflict ? ' · Требует сверки' : ''}</summary>
-          <div class="small">Исходная явка: {e.code} · исполнитель: явка {x.by}{x.baranki ? ` · ${barankiWord(x.baranki)}` : ''}{nOf(x) ? ` · номер «баранки»: ${[...rb.map.values()].flat().find((y) => y.trip === x.trip).n_source}` : ' · строка работы в разъяснении не найдена'}</div>
-          <div class="small muted">Основание: {x.sheet}{x.note ? `; ${x.note}` : ''}</div>{x.conflict && <div class="small warn-text">Разные ведомости называют разных исполнителей этой поездки — требует сверки.</div>}</details>)}
-        {b.added.map((x, i) => <div key={'a' + i} class="baranka added"><span class="badge badge-blue">Добавлена · вместо явки {x.from}</span> рейс {x.route} в {x.time}{x.track ? `, путь ${x.track}` : ''} <span class="small muted">({x.sheet})</span></div>)}
-        <p class="small muted">Метка снятия не меняет табель и оплату. Исходные интервалы разъяснения выше сохранены без изменений.</p></Card>; })()}
+      <BarankaNote e={e} bar={bar} rb={rb} owner={!!user?.is_owner} />
       {e.text && <Card><b>Пояснение владельца</b><p style="white-space:pre-line">{e.text}</p></Card>}
-      {e.meta?.notes && <Card><b>Примечание</b><p style="white-space:pre-line">{e.meta.notes}</p></Card>}
+      {e.meta?.notes && <Card><b>Примечание к разъяснению</b><p style="white-space:pre-line">{e.meta.notes}</p></Card>}
       {e.meta?.legend && <Card><b>Обозначения</b><table class="table small"><tbody>{e.meta.legend.map(([k, v]) => <tr key={k}><td><b>{k}</b></td><td>{v}</td></tr>)}</tbody></table></Card>}
       {e.photo_url && <Card><b>Фото исходного графика</b><img src={e.photo_url} alt="Исходный график" class="nb-img keep-colors" /></Card>}
       {e.meta?.source && <p class="small muted">Источник: {e.meta.source}</p>}
@@ -392,4 +386,25 @@ export function ChangesPage({ id }) {
       {!list.length && <Empty>Опубликованных изменений пока нет</Empty>}
     </div>
   );
+}
+
+// ТЗ 06.12, стр. 11: «Примечание» под раскладкой (скрыто, если пусто). Главный администратор создаёт, меняет и убирает записи.
+// Примечание не меняет часов и начислений.
+const NOTE_COLS = [['code', 'Явка (чья работа)'], ['version', 'Версия явки'], ['n', '№ баранки'], ['time', 'Время ЧЧ:ММ'], ['taker', 'Кто забирает (явка/назначение)'], ['trip', 'Поездка (id)'], ['route', 'Маршрут'], ['track', 'Путь'], ['dates', 'Даты или дни'], ['comment', 'Комментарий'], ['legacy_text', 'Исходный текст для сверки']];
+function BarankaNote({ e, bar, rb, owner }) {
+  const r = useAsync(() => api('/api/metro/info/barank_notes').catch(() => ({ value: null })), []);
+  const [edit, setEdit] = useState(null), [busy, setBusy] = useState(false);
+  const all = r.data?.value?.items || [];
+  const nOf = (x) => [...rb.map.values()].flat().find((y) => y.trip === x.trip)?.n;
+  const notes = barankaNotes(e.code, bar, all, nOf);
+  if (!notes.length && !owner) return null;
+  const save = async (items) => { setBusy(true); try { await api('/api/metro/info/barank_notes', { method: 'PUT', body: { items } }); toast('Примечание сохранено'); setEdit(null); r.reload(); } catch (err) { toast(err.message, 'err'); } finally { setBusy(false); } };
+  const startNew = (from) => setEdit({ id: '', code: e.code, n: from ? nOf(from) || '' : '', time: from?.time || '', taker: from?.by || '', trip: from?.trip || '', route: from?.route || '', track: from?.track || '' });
+  return (<Card class="baranka-note"><b>Примечание</b>
+    {notes.length ? <ul class="small">{notes.map((x) => <li key={x.id}>{x.text}{x.conflict ? ' · требует сверки' : ''}{x.check ? ' · исходный текст, требует сверки администратором' : ''}{owner && <> {x.admin ? <><button class="link-btn" onClick={() => setEdit({ ...x.item })}>изменить</button> <button class="link-btn" disabled={busy} onClick={() => confirm('Убрать запись?') && save(all.filter((y) => y.id !== x.id))}>убрать</button></> : <button class="link-btn" onClick={() => startNew(bar.removed.find((y) => 'r:' + y.trip === x.id))}>уточнить</button>}</>}</li>)}</ul> : <p class="small muted">Примечаний нет — блок скрыт у пользователей.</p>}
+    {owner && !edit && <Btn kind="ghost" onClick={() => startNew(null)}>Добавить запись</Btn>}
+    {owner && edit && <div class="pay-prof small">{NOTE_COLS.map(([k, t]) => <Field key={k} label={t}><input value={edit[k] ?? ''} onInput={(ev) => setEdit({ ...edit, [k]: ev.target.value })} /></Field>)}
+      <div class="row" style="gap:8px"><Btn disabled={busy} onClick={() => save(edit.id ? all.map((y) => (y.id === edit.id ? edit : y)) : [...all, edit])}>Сохранить</Btn><Btn kind="secondary" onClick={() => setEdit(null)}>Отмена</Btn></div></div>}
+    <p class="small muted">Примечание не меняет часов и начислений.</p>
+  </Card>);
 }

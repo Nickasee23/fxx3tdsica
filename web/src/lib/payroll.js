@@ -4,7 +4,7 @@
 export const PAY_DEFAULTS = {
   tariff: 60501,          // тариф (оклад) машиниста, ₽
   k: 1.12,                // множитель — только в указанных видах
-  night_pct: 35, evening_pct: 20, split_pct: 30, harm_pct: 12, bonus_pct: 40, district_pct: 15, ndfl_pct: 13, union_pct: 1,
+  night_pct: 35, evening_pct: 20, split_pct: 30, harm_pct: 12, bonus_pct: 40, district_pct: 15, ndfl_pct: 13, ndfl_high_pct: 15, union_pct: 1,
   class_pct: { 0: 0, 3: 5, 2: 10, 1: 15 },     // класс квалификации → %
 };
 // Шкала выслуги ЕМУП «Метрополитен» (положение от 25.02.2025, стр. 28)
@@ -108,7 +108,7 @@ export function computeMonth(input) {
   const prof = input.profile || {};
   const byDate = (fn) => { if (!days.length || ov.tabel != null) { const r = fn(prof, `${input.month}-15`); return { amount: C * H.tabel * pct(r.pct), pcts: [r] }; } let a = 0; const pcts = []; for (const d of days) { const r = fn(prof, d.date); a += C * (Number(d.tabel) || 0) * pct(r.pct); if (!pcts.some((x) => x.pct === r.pct)) pcts.push({ ...r, from: d.date }); } return { amount: a, pcts }; };
   const cl = byDate(classOn);
-  const clsAmt = cl.pcts.some((x) => x.pct) ? add('class', 'Надбавка за класс квалификации', cl.amount * K, { hours: H.tabel, formula: `С × Ч × % класса × ${K}`, pcts: cl.pcts, bonus: true, district: true }) : 0;
+  const clsAmt = cl.pcts.some((x) => x.pct) ? add('25', 'Надбавка за класс квалификации', cl.amount * K, { hours: H.tabel, formula: `С × Ч × % класса × ${K}`, pcts: cl.pcts, bonus: true, district: true }) : 0;
   const harm = add('57', 'Надбавка за вредные условия труда', C * H.tabel * pct(P.harm_pct), { hours: H.tabel, formula: `С × Ч × ${P.harm_pct}% (без ${K})`, bonus: true, district: true });
   const holiday = H.holiday ? add('13', 'Доплата за работу в праздничные дни', C * H.holiday * K, { hours: H.holiday, formula: `С × праздничные ч × ${K}`, bonus: false, district: true }) : 0;
   const conf = input.confirmed || {};
@@ -135,8 +135,12 @@ export function computeMonth(input) {
   // премия (вид 11): 40 % базы; выслуга, РК и праздничные — не входят; сверхурочные — только с галочкой
   const bonusBase = base7 + night + clsAmt + harm + evening + split + (sin.bonus ? senior : 0) + (input.bonus_overtime ? ot.reduce((s, x) => s + x, 0) : 0);
   const bonusCalc = rub(rub(bonusBase) * pct(P.bonus_pct));
+  // ТЗ 06.12 стр. 9: снижение премии за месяц, % — после правила «премия на сверхурочные», один раз, до копеек
+  const cutP = Number(conf.bonus_cut_pct);
+  const cutPct = Number.isFinite(cutP) && cutP > 0 && cutP <= 100 ? cutP : 0;
+  const bonusAfterCut = rub(bonusCalc * (1 - cutPct / 100));
   const bonusAdj = Number(conf.bonus_adjust) || 0;
-  const bonus = add('11', `Премия по результатам работы (${P.bonus_pct}%)`, bonusCalc + bonusAdj, { base: rub(bonusBase), calc: bonusCalc, adjust: bonusAdj || null, adjust_note: conf.bonus_adjust_note || null, district: true });
+  const bonus = add('11', `Премия по результатам работы (${P.bonus_pct}%)`, bonusAfterCut + bonusAdj, { base: rub(bonusBase), calc: bonusCalc, cut_pct: cutPct || null, cut: cutPct ? rub(bonusCalc - bonusAfterCut) : null, adjust: bonusAdj || null, adjust_note: conf.bonus_adjust_note || null, district: true });
   const extra = (conf.extra || []).filter((x) => Number(x.amount)).map((x) => add(x.code || '—', x.title || 'Прочее начисление', Number(x.amount), { confirmed: true, district: !!x.district, union: x.union !== false, extra: true }));
   // районный коэффициент 15 % от входящих начислений (до самого РК)
   const districtBase = L.filter((l) => l.district).reduce((s, l) => s + l.amount, 0);
@@ -148,24 +152,38 @@ export function computeMonth(input) {
   const ytd = input.ytd && input.ytd.income_prev != null && input.ytd.income_prev !== '' ? input.ytd : String(input.month || '').slice(5, 7) === '01' ? { income_prev: 0, ndfl_prev: 0 } : null;
   let ndflCalc, ndflMethod = 'month';
   if (ytd) {
-    const prevInc = Number(ytd.income_prev) || 0, prevTax = ytd.ndfl_prev != null && ytd.ndfl_prev !== '' ? Number(ytd.ndfl_prev) : Math.round(prevInc * pct(P.ndfl_pct));
-    ndflCalc = Math.max(0, Math.round((prevInc + accrued) * pct(P.ndfl_pct)) - prevTax); ndflMethod = 'ytd';
+    const prevInc = Number(ytd.income_prev) || 0, prevTax = ytd.ndfl_prev != null && ytd.ndfl_prev !== '' ? Number(ytd.ndfl_prev) : Math.round(ndflYear(prevInc, P));
+    ndflCalc = Math.max(0, Math.round(ndflYear(prevInc + accrued, P)) - prevTax); ndflMethod = 'ytd';
   } else ndflCalc = Math.round(accrued * pct(P.ndfl_pct));
   const ndfl = conf.ndfl != null && conf.ndfl !== '' ? rub(Number(conf.ndfl)) : ndflCalc;
   const unionBase = rub(L.filter((l) => l.union !== false).reduce((s, l) => s + l.amount, 0));
-  const union = prof.union_member === false ? 0 : rub(unionBase * pct(P.union_pct));
+  // профвзнос — только если в профиле отмечено членство; не указано → не удерживается (не предполагаем)
+  const union = prof.union_member === true ? rub(unionBase * pct(P.union_pct)) : 0;
   const withheld = rub(ndfl + union);
   const paid = input.paid || {};
   const interim = (paid.interim || []).reduce((s, x) => s + (Number(x.amount) || 0), 0);
   const remainder = rub(accrued - withheld - (Number(paid.advance) || 0) - interim);
   return {
     rate: C, quarterNorm: input.quarterNorm, monthNorm: input.monthNorm, fullSalary, hours: H, lines: L,
-    bonus: { base: rub(bonusBase), pct: P.bonus_pct, amount: bonus, overtime_included: !!input.bonus_overtime },
+    bonus: { base: rub(bonusBase), pct: P.bonus_pct, amount: bonus, calc: bonusCalc, cut_pct: cutPct, cut: rub(bonusCalc - bonusAfterCut), overtime_included: !!input.bonus_overtime },
     district: { base: rub(districtBase), amount: district }, accrued,
-    withholding: { ndfl, ndfl_calc: ndflCalc, ndfl_method: ndflMethod, income_ytd: ytd ? rub((Number(ytd.income_prev) || 0) + accrued) : null, ndfl_actual: conf.ndfl != null && conf.ndfl !== '', union, union_base: unionBase, total: withheld },
+    withholding: { ndfl, ndfl_calc: ndflCalc, ndfl_method: ndflMethod, income_ytd: ytd ? rub((Number(ytd.income_prev) || 0) + accrued) : null, ndfl_high: ytd ? (Number(ytd.income_prev) || 0) + accrued > NDFL_THRESHOLD : false, union_known: prof.union_member === true || prof.union_member === false, ndfl_actual: conf.ndfl != null && conf.ndfl !== '', union, union_base: unionBase, total: withheld },
     paid: { advance: Number(paid.advance) || 0, interim }, remainder,
   };
 }
+
+/** НДФЛ за год нарастающим: 13 % до 2,4 млн ₽, 15 % с превышения (ст. 224 НК, доход сверх 2,4 млн в год) */
+export const NDFL_THRESHOLD = 2400000;
+export function ndflYear(income, P = PAY_DEFAULTS) {
+  const lo = (P.ndfl_pct ?? 13) / 100, hi = (P.ndfl_high_pct ?? 15) / 100, x = Math.max(0, Number(income) || 0);
+  return x <= NDFL_THRESHOLD ? x * lo : NDFL_THRESHOLD * lo + (x - NDFL_THRESHOLD) * hi;
+}
+/** Ручные начисления, которые сайт не считает (средний заработок): по умолчанию без РК и без профвзноса */
+export const MANUAL_KINDS = [
+  { code: '113', title: 'Больничный за счёт работодателя (первые 3 дня)', district: false, union: false },
+  { code: '85.285', title: 'Оплата донорских дней', district: false, union: false },
+];
+export const MANUAL_NOTE = 'не рассчитывается автоматически — введите сумму из расчётного листка';
 
 /** Аванс за 1–15-е: фактические часы и доплаты по тем же формулам + РК; премия и выслуга не входят */
 export function computeAdvance(input) {
@@ -178,7 +196,7 @@ export function computeAdvance(input) {
   const district = rub(base * P.district_pct / 100);
   const accrued = rub(base + district);
   const ndfl = Math.round(accrued * P.ndfl_pct / 100);
-  const union = (input.profile || {}).union_member === false ? 0 : rub(accrued * P.union_pct / 100);
+  const union = (input.profile || {}).union_member === true ? rub(accrued * P.union_pct / 100) : 0;
   return { lines, district, accrued, ndfl, union, expected: rub(accrued - ndfl - union), hours: lines.find((l) => l.code === '7')?.hours ?? 0 };
 }
 
@@ -189,15 +207,27 @@ export function computeAdvance(input) {
 export function slipDiff(R, S = {}, flags = {}) {
   const num = (v) => (v === '' || v == null ? null : Number(String(v).replace(',', '.')));
   const QK = (code) => 'q_' + String(code).replace(/[^0-9a-z]/gi, '_');
-  const diffs = [];
+  const diffs = []; let matched = 0;
   for (const l of R.lines || []) {
-    const q = num(S[QK(l.code)]); if (q == null) continue;
-    const d = rub(q - l.amount); if (Math.abs(d) >= 0.01) diffs.push({ code: l.code, title: l.title, site: l.amount, slip: q, diff: d, hours: l.hours ?? null });
+    const q = num(S[QK(l.code)] ?? (l.code === '25' ? S.q_class : undefined)); if (q == null) continue;
+    const d = rub(q - l.amount); if (Math.abs(d) < 0.01) matched++; if (Math.abs(d) >= 0.01) diffs.push({ code: l.code, title: l.title, site: l.amount, slip: q, diff: d, hours: l.hours ?? null });
   }
   const nd = num(S.ndfl);
   if (nd != null && R.withholding && Math.abs(nd - R.withholding.ndfl_calc) >= 1) diffs.push({ code: 'ndfl', title: 'НДФЛ', site: R.withholding.ndfl_calc, slip: nd, diff: rub(nd - R.withholding.ndfl_calc), hours: null });
   const hints = [];
+  // премия выше в листке, всё остальное совпало (РК может отличаться только на 15 % разницы премии и прочих начислений)
+  const b11 = diffs.find((x) => x.code === '11');
+  const others = diffs.filter((x) => !['11', '44', 'ndfl'].includes(x.code));
+  const d44 = diffs.find((x) => x.code === '44');
+  const bonusPct = (R.bonus && R.bonus.pct) || 40, distPct = 15;
+  let bonusOnly = false;
+  if (b11 && b11.diff > 1 && !others.length && (!d44 || d44.diff >= b11.diff * distPct / 100 - 1)) {
+    bonusOnly = true;
+    const X = rub(b11.diff / (bonusPct / 100));
+    hints.push(`11: база премии в листке на ${X.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽ больше — проверьте неучтённое начисление или введите корректировку премии (${b11.diff.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ₽).`);
+  }
   for (const x of diffs) {
+    if (bonusOnly && x.code === '11') continue;
     const abs = Math.abs(x.diff), rel = x.site ? abs / Math.abs(x.site) : null;
     if (x.code === 'ndfl') {
       hints.push(abs <= 1 ? 'НДФЛ: разница в 1 ₽ — округление или налог нарастающим итогом (введите доход и налог прошлых месяцев).' : 'НДФЛ: разница больше рубля — вероятно, другая налоговая база (не учтено начисление или выплата) или налог прошлых месяцев удержан иначе.');
@@ -213,5 +243,5 @@ export function slipDiff(R, S = {}, flags = {}) {
   const ov = diffs.find((x) => x.code === '49');
   if (ov && flags.overtime) hints.push('49: выслуга зависит от сверхурочных — проверьте их часы или суммы 72.74/73.76.');
   const key = diffs.map((x) => `${x.code}:${x.site}:${x.slip}`).join('|');
-  return { diffs, hints, key };
+  return { diffs, hints, key, matched };
 }

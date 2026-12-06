@@ -110,7 +110,7 @@ function BoardCard({ data, assign, now, track, st, version }) {
     <div class="bcard-h">{track === 'I' ? 'I путь → к Ботанической' : 'II путь ← к Пр. Космонавтов'}</div>
     <div class="bcard-s tnum">{b.text}</div>
     {r && <div class="bcard-r">{r.p === 0 ? `Поезд № ${r.train} · без пассажиров` : `Маршрут № ${r.route ?? '—'} · ${r.train != null ? `Поезд № ${r.train}` : 'Номер уточняется'}`}{b.A != null && b.phase !== 'finished' ? <span class="muted"> · приб. {hms(b.A)} · отпр. {hms(b.D)}</span> : null}</div>}
-    <FeedbackButton kind="schedule" refId={`${st}:${track}`} version={version?.id} compact label="Сообщить о неточности" context={{ place: `Метрополитен → Схема и расписание → ${stName(st)} · ${track} путь`, station: st, track, route: r?.route ?? null, train: r?.train ?? null, day: b.day, sec: b.sec, version: version?.id }} />
+    <FeedbackButton kind="schedule" refId={`${st}:${track}`} version={version?.id} compact fields={['Время прибытия', 'Время отправления', 'Маршрут', 'Номер поезда', 'Статус на табло', 'Другое']} label="Сообщить о неточности" context={{ place: `Метрополитен → Схема и расписание → ${stName(st)} · ${track} путь`, station: st, track, route: r?.route ?? null, train: r?.train ?? null, day: b.day, sec: b.sec, version: version?.id }} />
   </div>);
 }
 let liveMod = null;
