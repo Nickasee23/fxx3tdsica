@@ -50,8 +50,9 @@ export function mergeTile(def, legacy, row) {
 }
 
 /** Все плитки с правками (без личных фильтров). Картинки — публичными ссылками. */
-export async function loadAll(c) {
-  return cached(c, 'registry:all', async () => {
+export async function loadAll(c, { fresh = false } = {}) {
+  const run = fresh ? (_c, _k, fn) => fn() : cached; // для админки — всегда свежие данные (после сохранения не ждать обновления кэша)
+  return run(c, 'registry:all', async () => {
     const [rows, legacyRow] = await Promise.all([
       c.env.DB.prepare('SELECT * FROM ui_tiles').all(),
       c.env.DB.prepare("SELECT value FROM settings WHERE key='tiles'").first(),
@@ -107,7 +108,7 @@ registryAdmin.use('*', requirePerm('admin.design'));
 
 registryAdmin.get('/', async (c) => {
   const u = c.get('user');
-  const [all, roles] = await Promise.all([loadAll(c), c.env.DB.prepare('SELECT id, section, code, title FROM roles ORDER BY section, title').all()]);
+  const [all, roles] = await Promise.all([loadAll(c, { fresh: true }), c.env.DB.prepare('SELECT id, section, code, title FROM roles ORDER BY section, title').all()]);
   return c.json({ groups: GROUPS, tiles: all.filter((t) => u.is_owner || !t.owner_only), roles: roles.results });
 });
 
@@ -147,7 +148,7 @@ const publicMedia = (c, id) => id && c.env.DB.prepare("UPDATE media SET visibili
 async function checkTarget(c, id, patch) {
   const u = c.get('user');
   const base = DEFAULT_BY_ID[id];
-  const cur = (await loadAll(c)).find((t) => t.id === id);
+  const cur = (await loadAll(c, { fresh: true })).find((t) => t.id === id);
   if (!cur && !base) return 'Такой плитки нет';
   if ((cur?.owner_only || base?.owner_only) && !u.is_owner) return 'Эту плитку меняет только главный администратор';
   if (('owner_only' in patch || 'roles' in patch) && !u.is_owner && !can(u, '*')) return 'Доступ по ролям меняет главный администратор';
@@ -173,7 +174,7 @@ async function upsert(c, id, grp, custom, patch) {
 registryAdmin.post('/save', async (c) => {
   const b = await c.req.json().catch(() => ({}));
   const id = String(b.id || '');
-  const cur = (await loadAll(c)).find((t) => t.id === id);
+  const cur = (await loadAll(c, { fresh: true })).find((t) => t.id === id);
   const { patch, error } = validatePatch(b, { custom: !DEFAULT_BY_ID[id] });
   if (error) return err(c, error);
   const e = await checkTarget(c, id, patch); if (e) return err(c, e, e.includes('главный') ? 403 : 400);
@@ -189,7 +190,7 @@ registryAdmin.post('/create', async (c) => {
   if (error) return err(c, error);
   if (!patch.title) return err(c, 'Укажите название');
   const id = 'custom/' + randomToken(4);
-  const all = await loadAll(c);
+  const all = await loadAll(c, { fresh: true });
   patch.sort = patch.sort ?? (Math.max(0, ...all.filter((t) => t.group === b.group).map((t) => t.sort)) + 10);
   const e = await checkTarget(c, id, { ...patch }); if (e && e !== 'Такой плитки нет') return err(c, e);
   await snapshot(c, id, 'create');
@@ -199,7 +200,7 @@ registryAdmin.post('/create', async (c) => {
 // Мягкое удаление / восстановление
 registryAdmin.post('/delete', async (c) => {
   const { id } = await c.req.json().catch(() => ({}));
-  const cur = (await loadAll(c)).find((t) => t.id === id);
+  const cur = (await loadAll(c, { fresh: true })).find((t) => t.id === id);
   if (!cur) return err(c, 'Такой плитки нет', 404);
   if (cur.protect) return err(c, 'Эту плитку нельзя удалить: через неё вы попадаете в администрирование');
   if (cur.owner_only && !c.get('user').is_owner) return err(c, 'Только главный администратор', 403);
@@ -210,7 +211,7 @@ registryAdmin.post('/delete', async (c) => {
 });
 registryAdmin.post('/restore', async (c) => {
   const { id } = await c.req.json().catch(() => ({}));
-  const cur = (await loadAll(c)).find((t) => t.id === id);
+  const cur = (await loadAll(c, { fresh: true })).find((t) => t.id === id);
   if (!cur) return err(c, 'Такой плитки нет', 404);
   if (cur.owner_only && !c.get('user').is_owner) return err(c, 'Только главный администратор', 403);
   await snapshot(c, id, 'restore');
@@ -230,7 +231,7 @@ registryAdmin.post('/reset', async (c) => {
 registryAdmin.post('/reorder', async (c) => {
   const { group, ids } = await c.req.json().catch(() => ({}));
   if (!GROUP_IDS.includes(group) || !Array.isArray(ids) || ids.length > 200) return err(c, 'Порядок указан неверно');
-  const all = (await loadAll(c)).filter((t) => t.group === group);
+  const all = (await loadAll(c, { fresh: true })).filter((t) => t.group === group);
   const u = c.get('user');
   const byId = new Map(all.map((t) => [t.id, t]));
   if (ids.some((x) => !byId.has(x))) return err(c, 'Неизвестная плитка в списке');
@@ -256,7 +257,7 @@ registryAdmin.post('/history/restore', async (c) => {
   const { id, hid } = await c.req.json().catch(() => ({}));
   const h = await c.env.DB.prepare('SELECT snapshot FROM ui_tiles_history WHERE id=? AND tile_id=?').bind(Number(hid), id).first();
   if (!h) return err(c, 'Версия не найдена', 404);
-  const cur = (await loadAll(c)).find((t) => t.id === id);
+  const cur = (await loadAll(c, { fresh: true })).find((t) => t.id === id);
   if (cur?.owner_only && !c.get('user').is_owner) return err(c, 'Только главный администратор', 403);
   const s = J(h.snapshot, {});
   await snapshot(c, id, 'rollback');

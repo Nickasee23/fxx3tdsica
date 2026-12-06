@@ -10,14 +10,14 @@ import { IconPicker } from '../lib/iconpicker.jsx';
 const ACTION = { save: 'Изменение', create: 'Создание', delete: 'Удаление', restore: 'Восстановление', reset: 'Сброс к значениям по умолчанию', reorder: 'Порядок', rollback: 'Откат' };
 
 export function AdminRegistry() {
-  const { reloadSettings, user } = useApp();
+  const { reloadSettings, reloadRegistry, user } = useApp();
   const r = useAsync(() => api('/api/admin/registry'), []);
   const [group, setGroup] = useState('metro'), [edit, setEdit] = useState(null), [showDel, setShowDel] = useState(false), [busy, setBusy] = useState(false);
   if (r.loading) return <Loading />;
   if (r.error) return <ErrorBox error={r.error} />;
   const { groups, tiles, roles } = r.data;
   const list = tiles.filter((t) => t.group === group && (showDel || !t.deleted));
-  const done = async (msg) => { await reloadSettings(); r.reload(); if (msg) toast(msg); };
+  const done = async (msg) => { await reloadSettings(); r.reload(); setTimeout(reloadRegistry, 2600); if (msg) toast(msg); }; // повторная загрузка: общий кэш сайта обновляется за 1–2 секунды
   const call = async (path, body, msg) => { setBusy(true); try { await api('/api/admin/registry/' + path, { method: 'POST', body }); await done(msg); } catch (e) { toast(e.message, 'err'); } finally { setBusy(false); } };
   const live = list.filter((t) => !t.deleted);
   const move = (i, d) => { const ids = live.map((t) => t.id); const j = i + d; if (j < 0 || j >= ids.length) return; [ids[i], ids[j]] = [ids[j], ids[i]]; call('reorder', { group, ids }); };
