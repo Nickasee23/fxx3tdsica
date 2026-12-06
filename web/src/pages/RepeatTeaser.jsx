@@ -16,7 +16,7 @@ export function RepeatTeaser() {
   // Пока ответ грузится, держим место под карточкой (высота запомнена с прошлого раза) — плитки ниже не «прыгают»
   useEffect(() => { if (d) try { localStorage.setItem('lk.rtH', String(d.available ? Math.round(ref.current?.offsetHeight || 0) : 0)); } catch { /* ignore */ } }, [d]);
   if (!metro) return null;
-  if (!d) { let h = 0; try { h = Number(localStorage.getItem('lk.rtH')) || 0; } catch { /* ignore */ } return h ? <div style={{ minHeight: (h + 18) + 'px' }} aria-hidden="true" /> : null; }
+  if (!d) { let h = 58; try { const v = localStorage.getItem('lk.rtH'); if (v !== null) h = Number(v) || 0; } catch { /* ignore */ } return h ? <div style={{ minHeight: (h + 18) + 'px' }} aria-hidden="true" /> : null; }
   if (!d.available) return null;
   if (d.empty) return (
     <div class="repeat-teaser glass" ref={ref}><div class="repeat-label">{d.label}</div><div class="repeat-title">{d.message}</div>
