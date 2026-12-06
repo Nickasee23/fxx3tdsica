@@ -9,6 +9,8 @@ import { Home } from './pages/Home.jsx';
 import { SearchButton } from './lib/search.jsx';
 import { MusicDock } from './lib/music.jsx';
 import { legacyRedirect, routePath } from './lib/route-alias.js';
+import { loadRegistry } from './lib/registry.js';
+import { applyPayParams } from './lib/payroll.js';
 
 export const Ctx = createContext(null);
 // Название сайта — одна настройка (Админка → Сайт → Название и иконка: «Название сайта», settings.site.title). Здесь только запасное значение.
@@ -56,6 +58,9 @@ const sect = () => import('./pages/Sections.jsx');
 const sedit = () => import('./pages/AdminScheduleEdit.jsx');
 const ahelp = () => import('./pages/AdminHelp.jsx');
 const ares = () => import('./pages/AdminResets.jsx');
+const areg = () => import('./pages/AdminRegistry.jsx');
+const aset = () => import('./pages/AdminSettingsAll.jsx');
+const cpage = () => import('./pages/CustomPage.jsx');
 const L = (m, n) => lazy(m, n);
 
 const ROUTES = [
@@ -74,6 +79,7 @@ const ROUTES = [
   ['/admin/metro', L(am, 'AdminMetro')], ['/admin/metro/doc/:id', L(am, 'AdminDoc')], ['/admin/questions/:section', L(am, 'AdminQuestions')], ['/admin/ai', L(ac, 'AdminAI')], ['/admin/results', L(am, 'AdminResults')],
   ['/admin/topics', L(ac, 'AdminTopics')], ['/admin/metro/repeat', L(arep, 'AdminRepeat')], ['/admin/metro/repeat/:id', L(arep, 'RepeatEditor')],
   ['/admin/holidays', L(ahol, 'AdminHolidays')], ['/admin/site', L(asite, 'AdminSite')], ['/admin/structure', L(astr, 'AdminStructure')], ['/admin/metro/shifts', L(amw, 'AdminShifts')], ['/admin/metro/pay', L(amw, 'AdminPay')], ['/admin/metro/changes', L(amw, 'AdminChanges')], ['/s/:id', L(nodes, 'NodePage')], ['/holiday-demo', L(ahol, 'HolidayDemoTest')], ['/admin/memo/:id', L(ac, 'MemoEditor')],
+  ['/admin/registry', L(areg, 'AdminRegistry')], ['/admin/settings-all', L(aset, 'AdminSettingsAll')], ['/p/:slug', L(cpage, 'CustomPage')],
   ['/admin/football', L(af, 'AdminFootball')], ['/admin/football/:tab', L(af, 'AdminFootball')],
 ];
 const PUBLIC = [['/login', Login], ['/forgot', Forgot], ['/reset/:token', Reset]];
@@ -101,9 +107,11 @@ export function App() {
   const [route, setRoute] = useState(parseHash());
   const [user, setUser] = useState(undefined);
   const [rawSettings, setSettings] = useState(null);
+  const [registry, setRegistry] = useState(null); // плитки и разделы (единый реестр), null — пока не загружен
   // черновик владельца для предпросмотра (?draft=1): виден только в этом браузере, пока не опубликован
   let settings = rawSettings;
   if (rawSettings && route.query.draft && user && can(user, 'admin.design')) { try { settings = { ...rawSettings, ...JSON.parse(localStorage.getItem('uc_draft') || '{}') }; } catch {} }
+  if (rawSettings) applyPayParams(rawSettings.pay_params); // тариф и проценты из настроек владельца (пусто = как в коде)
   if (typeof window !== 'undefined') window.__ucSettings = settings; // надписи владельца для модулей без контекста
 
   const loadSettings = () => api('/api/settings').then(setSettings).catch(() => setSettings({ site: { title: SITE_TITLE_DEFAULT }, images: {}, image_urls: {}, tiles: {} }));
@@ -118,12 +126,14 @@ export function App() {
     return () => removeEventListener('hashchange', on);
   }, []);
 
+  const reloadRegistry = () => loadRegistry().then(setRegistry).catch(() => {});
+  useEffect(() => { if (user) reloadRegistry(); else setRegistry(null); }, [user?.id]);
   useEffect(() => { if (settings) applyLook(user?.prefs || {}, settings.site || {}); }, [user?.prefs, settings]);
   useEffect(() => { if (settings) applyFavicon(settings); }, [settings?.favicon]);
   // Заголовок вкладки браузера — из той же настройки названия
   useEffect(() => { const t = settings?.site?.title || SITE_TITLE_DEFAULT; document.title = t; window.__siteTitle = t; }, [settings?.site?.title]);
   if (user === undefined || !rawSettings) return <Loading />;
-  const ctx = { user, setUser, settings, setSettings, reloadSettings: loadSettings, query: route.query, logout: async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} setToken(null); setUser(null); navigate('/login'); } };
+  const ctx = { user, setUser, settings, setSettings, reloadSettings: () => { reloadRegistry(); return loadSettings(); }, registry, reloadRegistry, query: route.query, logout: async () => { try { await api('/api/auth/logout', { method: 'POST' }); } catch {} setToken(null); setUser(null); navigate('/login'); } };
 
   const pub = match(PUBLIC, route.path);
   if (!user) {
@@ -140,6 +150,7 @@ export function App() {
       <HolidayLayer settings={settings} path={rp} authed user={user} />
       <TopBar />
       <main class="main"><C {...params} key={route.path} /></main>
+      <SiteFooter footer={settings.footer} />
       <Toasts />
     </Ctx.Provider>
   );
@@ -170,4 +181,10 @@ function TopBar() {
   );
 }
 
+// Футер из настроек (Администрирование → Тексты и справочники → Футер). Пусто — не показывается.
+function SiteFooter({ footer }) {
+  const links = (footer?.links || []).filter((l) => l.label && l.url);
+  if (!footer?.text && !links.length) return null;
+  return (<footer class="site-footer"><div class="container">{footer.text && <p>{footer.text}</p>}{links.length > 0 && <p>{links.map((l) => (/^https:/.test(l.url) ? <a key={l.label} href={l.url} target="_blank" rel="noopener noreferrer">{l.label}</a> : <a key={l.label} href={'#' + l.url}>{l.label}</a>))}</p>}</div></footer>);
+}
 const NotFound = () => <div class="container"><h1>Страница не найдена</h1><a href="#/">На главную</a></div>;

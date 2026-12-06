@@ -15,6 +15,26 @@ export const SENIORITY_SCALE = [
   { from: 10, pct: 21, label: 'От 10 до 15 лет' }, { from: 5, pct: 19, label: 'От 5 до 10 лет' }, { from: 3, pct: 15, label: 'От 3 до 5 лет' },
   { from: 1, pct: 12, label: 'От 1 года до 3 лет' },
 ];
+/** Числа из настроек (Администрирование → Тексты и справочники → Параметры расчёта) поверх значений по умолчанию. Формулы не меняются:
+ *  пока настройка пуста или совпадает с кодом, расчёт тот же до копейки. Неверные значения игнорируются. */
+export const PAY_PARAM_LIMITS = { tariff: [10000, 500000], k: [1, 2], night_pct: [0, 100], evening_pct: [0, 100], split_pct: [0, 100], harm_pct: [0, 100], bonus_pct: [0, 100], district_pct: [0, 100], ndfl_pct: [0, 30], ndfl_high_pct: [0, 40], union_pct: [0, 10] };
+const BASE_DEFAULTS = JSON.parse(JSON.stringify({ ...PAY_DEFAULTS, scale: SENIORITY_SCALE.map((x) => x.pct) }));
+export function payParamsError(v) {
+  if (!v || typeof v !== 'object' || Array.isArray(v)) return 'Ожидается набор параметров';
+  for (const [k, [lo, hi]] of Object.entries(PAY_PARAM_LIMITS)) if (k in v && !(Number.isFinite(Number(v[k])) && Number(v[k]) >= lo && Number(v[k]) <= hi)) return `Параметр «${k}»: число от ${lo} до ${hi}`;
+  if (v.class_pct) for (const c of ['1', '2', '3']) if (c in v.class_pct && !(Number(v.class_pct[c]) >= 0 && Number(v.class_pct[c]) <= 50)) return `Класс ${c}: процент от 0 до 50`;
+  if (v.seniority_pct && !(Array.isArray(v.seniority_pct) && v.seniority_pct.length === SENIORITY_SCALE.length && v.seniority_pct.every((x) => Number(x) >= 0 && Number(x) <= 60))) return `Шкала выслуги: ${SENIORITY_SCALE.length} чисел от 0 до 60`;
+  return null;
+}
+export function applyPayParams(v) {
+  const bad = v && typeof v === 'object' ? payParamsError(v) : null;
+  const src = v && typeof v === 'object' && !bad ? v : {};
+  for (const k of Object.keys(PAY_PARAM_LIMITS)) PAY_DEFAULTS[k] = k in src ? Number(src[k]) : BASE_DEFAULTS[k];
+  PAY_DEFAULTS.class_pct = { ...BASE_DEFAULTS.class_pct };
+  for (const c of ['1', '2', '3']) if (src.class_pct && c in src.class_pct) PAY_DEFAULTS.class_pct[c] = Number(src.class_pct[c]);
+  SENIORITY_SCALE.forEach((row, i) => { row.pct = src.seniority_pct ? Number(src.seniority_pct[i]) : BASE_DEFAULTS.scale[i]; });
+}
+export const payParamsDefaults = () => ({ ...Object.fromEntries(Object.keys(PAY_PARAM_LIMITS).map((k) => [k, BASE_DEFAULTS[k]])), class_pct: { 1: BASE_DEFAULTS.class_pct[1], 2: BASE_DEFAULTS.class_pct[2], 3: BASE_DEFAULTS.class_pct[3] }, seniority_pct: BASE_DEFAULTS.scale.slice() });
 export const rub = (x) => (x == null || !Number.isFinite(x) ? null : Math.round((x + Math.sign(x) * 1e-9) * 100) / 100);
 export const fmtRub = (x) => (x == null ? '—' : x.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + ' ₽');
 

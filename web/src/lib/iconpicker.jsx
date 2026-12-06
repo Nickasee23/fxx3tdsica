@@ -29,7 +29,7 @@ export function IconPicker({ value = {}, onChange, onClose }) {
         <div class="small muted">{lib ? `${lib.ICON_LIB.length} иконок` : 'Загрузка…'} · Tabler Icons (MIT)</div>
       </>}
       {tab === 'train' && <div class="ip-grid trains">{TRAINS.map((t) => <button key={t.id} class={`ip-cell ${v.icon === 'train:' + t.id ? 'on' : ''}`} onClick={() => setV({ ...v, icon: 'train:' + t.id })}><TrainMask t={t} size={56} /><span>{t.name}</span><span class={`small ${t.checked ? 'muted' : 'warn-text'}`}>{t.checked ? `индекс ${t.idx}` : 'индекс уточнить'}</span></button>)}</div>}
-      {tab === 'image' && <ImagePicker value={v.image_media_id} onChange={(id) => setV({ ...v, image_media_id: id })} label="Фотография или своя картинка (кадрируется по центру квадрата)" />}
+      {tab === 'image' && <ImagePicker section="tiles" value={v.image_media_id} onChange={(id) => setV({ ...v, image_media_id: id })} label="Фотография или своя картинка (кадрируется по центру квадрата)" />}
       {tab !== 'image' && <div class="row wrap" style="gap:14px;margin-top:10px">
         <label class="row">Цвет иконки {COLORS.map((c) => <button key={c} class={`swatch ${v.icon_color === c ? 'on' : ''}`} style={{ background: c }} aria-label={c} onClick={() => setV({ ...v, icon_color: c })} />)}<input type="color" value={v.icon_color || '#ffffff'} onInput={(e) => setV({ ...v, icon_color: e.target.value })} /></label>
         <label class="row">Фон <input type="color" value={v.icon_bg || '#0a5bd8'} onInput={(e) => setV({ ...v, icon_bg: e.target.value })} /><button class="btn btn-ghost" onClick={() => setV({ ...v, icon_bg: '' })}>как в теме</button></label>

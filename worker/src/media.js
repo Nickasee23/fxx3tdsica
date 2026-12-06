@@ -69,6 +69,7 @@ export const mediaRoutes = new Hono();
 
 // ===== Где лежит файл (без R2) =====
 //   static:<путь> — в сборке сайта (GitHub Pages), kv:<ключ> — в Workers KV, yadisk:<public_key>#<путь> — на Яндекс Диске
+export const TILE_IMG_MAX = 1024 * 1024; // картинки плиток: браузер сжимает до ~600 КБ, сервер не принимает больше 1 МБ
 export const KV_MAX = 24 * 1024 * 1024; // лимит значения KV — 25 МиБ, оставляем запас
 const staticBase = (env) => String(env.STATIC_BASE || env.FRONTEND_URL || '').replace(/\/$/, '');
 export function storageOf(m) {
@@ -212,8 +213,10 @@ mediaRoutes.post('/', async (c) => {
   const filename = c.req.query('filename') || 'file';
   const mime = c.req.header('Content-Type') || 'application/octet-stream';
   const section = c.req.query('section') || null;
-  const visibility = c.req.query('visibility') === 'public' || section === 'design' ? 'public' : 'private';
+  const visibility = c.req.query('visibility') === 'public' || section === 'design' || section === 'tiles' ? 'public' : 'private';
   const buf = await c.req.arrayBuffer();
+  if (section === 'tiles' && !/^image\/(jpeg|png|webp|gif)$/.test(mime)) return c.json({ error: 'Для плитки нужна картинка (JPEG, PNG, WebP)' }, 415);
+  if (section === 'tiles' && buf.byteLength > TILE_IMG_MAX) return c.json({ error: `Картинка плитки больше ${TILE_IMG_MAX / 1024} КБ даже после сжатия. Выберите менее детальное изображение.` }, 413);
   if (buf.byteLength > KV_MAX) return c.json({ error: `Файл больше ${KV_MAX / 2 ** 20} МБ. Видео и большие файлы выкладывайте на Яндекс Диск и добавляйте ссылкой.` }, 413);
   const key = `m:${section || 'misc'}/${Date.now()}-${randomToken(6)}`;
   await c.env.KV.put(key, buf, { metadata: { mime, filename: safeName(filename) } });

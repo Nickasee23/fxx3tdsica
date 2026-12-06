@@ -7,6 +7,7 @@ import { crud } from './crud.js';
 import { saveQuestion, loadQuestions } from './questions.js';
 import { J, nowIso } from './util.js';
 import { saveSetting } from './admin.js';
+import { mediaHref } from './media.js';
 import { mountTopics, topicsTree, relationsOf } from './topics.js';
 
 export const metroRoutes = new Hono();
@@ -21,7 +22,18 @@ metroRoutes.use('*', async (c, next) => {
 metroRoutes.get('/info/:key', async (c) => {
   const key = { about: 'metro_about', safety: 'metro_safety', barank_notes: 'barank_notes' }[c.req.param('key')];
   if (!key) return c.json({ error: 'Неизвестный раздел' }, 404);
-  const value = await cached(c, 'info:' + key, async () => J((await c.env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first())?.value, null));
+  const value = await cached(c, 'info:' + key, async () => {
+    const v = J((await c.env.DB.prepare('SELECT value FROM settings WHERE key=?').bind(key).first())?.value, null);
+    if (key === 'metro_about' && Array.isArray(v?.stock)) { // фото серий: загруженные в админке (photo_media_id) → публичная ссылка
+      const ids = [...new Set(v.stock.map((x) => Number(x.photo_media_id)).filter((n) => n > 0))];
+      if (ids.length) {
+        const { results } = await c.env.DB.prepare('SELECT id, storage_key, visibility FROM media WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(ids)).all();
+        const urls = new Map(); for (const m of results) if (m.visibility === 'public') urls.set(m.id, await mediaHref(c, m));
+        v.stock = v.stock.map((x) => (urls.has(Number(x.photo_media_id)) ? { ...x, photo: urls.get(Number(x.photo_media_id)) } : x));
+      }
+    }
+    return v;
+  });
   const u = c.get('user'), codes = new Set((u.roles || []).map((r) => r.code));
   const editor = can(u, 'admin.design') || u.is_owner;
   if (key === 'metro_safety' && value?.items && !editor) return c.json({ value: { ...value, items: value.items.filter((x) => !x.roles?.length || x.roles.some((r) => codes.has(r))) } });

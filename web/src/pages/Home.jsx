@@ -2,6 +2,7 @@ import { useEffect, useState } from 'preact/hooks';
 import { useApp } from '../app.jsx';
 import { api } from '../api.js';
 import { navigate, Card, Empty, Icon, iconTone, callName, fmtDate, useAsync } from '../ui.jsx';
+import { useTiles, openTile } from '../lib/registry.js';
 
 // Главному администратору: заметное напоминание о людях, которые не помнят пароль
 function OwnerResetNotice() {
@@ -76,24 +77,13 @@ function NextAction() {
 
 // Главная после входа (замечания 28.11, стр. 2): спокойный сплошной фон, приветствие по имени и крупные карточки только доступных
 // разделов: одна — по центру, две — парой, три — равными колонками, на телефоне — друг под другом. Без фотографий.
-const CARDS = {
-  metro: { title: 'Метрополитен', icon: 'train', items: ['Инструкции', 'Тесты', 'Билеты'] },
-  // ТЗ 06.12: футбол перенесён внутрь «Волонтёрства» (права раздела football те же)
-  football: { title: 'Волонтёрство', icon: 'volunteer', items: ['Футбол', 'Хоккей', 'Баскетбол'], to: '/volunteer', fixedTitle: true },
-  dark: { title: 'Проект Тьма', icon: 'flashlight', items: [], to: '/dark', fixedTitle: true, ownerOnly: true },
-  admin: { title: 'Администрирование', icon: 'gear', items: ['Пользователи и доступ', 'Материалы и вопросы', 'Оформление'] },
-};
-
+// Список карточек, названия, подписи, значки, порядок и доступ — из единого реестра (Администрирование → Плитки и разделы).
 export function Home() {
   const { user, settings } = useApp();
   const cfg = homeCfg(settings);
-  const tiles = settings.tiles?.home || [];
   const [nodes, setNodes] = useState([]);
   useEffect(() => { api('/api/nodes/menu?parent=root').then((r) => setNodes(r.items)).catch(() => {}); }, []);
-  const title = (id) => tiles.find((t) => t.id === id && t.title)?.title;
-  const visible = (id) => tiles.find((t) => t.id === id)?.visible !== false;
-  const ids = tiles.length ? [...tiles.map((t) => t.id), ...Object.keys(CARDS).filter((id) => !tiles.some((t) => t.id === id))] : Object.keys(CARDS);
-  const order = ids.filter((id) => CARDS[id] && (CARDS[id].ownerOnly ? !!user.is_owner : (CARDS[id].open || user.sections.includes(id))) && visible(id));
+  const order = useTiles('home');
   const links = cfg.links.filter((l) => l.visible !== false && /^https?:\/\//.test(l.url || ''));
   const video = cfg.widgets.items.find((x) => x.id === 'video' && x.on);
   const wall = wallFor(settings, 'home');
@@ -115,11 +105,11 @@ export function Home() {
           <div class="home-main-cards">
             {order.length || nodes.length ? (
               <div class={`home-cards n${Math.min(order.length + nodes.length, 3)}`}>
-                {order.map((id) => (
-                  <button class="home-card" key={id} onClick={() => navigate(CARDS[id].to || '/' + id)}>
-                    <span class="home-card-icon toned" style={{ background: iconTone(CARDS[id].icon) }}><Icon name={CARDS[id].icon} size={34} /></span>
-                    <span class="home-card-title">{id === 'admin' || CARDS[id].fixedTitle ? CARDS[id].title : title(id) || CARDS[id].title}</span>
-                    {CARDS[id].items.length > 0 && <ul>{CARDS[id].items.map((x) => <li key={x}>{x}</li>)}</ul>}
+                {order.map((t) => (
+                  <button class="home-card" key={t.id} onClick={() => openTile(t)}>
+                    <span class="home-card-icon toned" style={{ background: t.icon_bg || iconTone(t.icon), color: t.icon_color || '#fff' }}>{t.image_url ? <img src={t.image_url} alt="" /> : <Icon name={t.icon} size={String(t.icon || '').startsWith('train:') ? 54 : 34} />}</span>
+                    <span class="home-card-title">{t.title}</span>
+                    {t.items?.length > 0 ? <ul>{t.items.map((x) => <li key={x}>{x}</li>)}</ul> : t.caption ? <span class="small muted">{t.caption}</span> : null}
                     <span class="home-card-go">Открыть →</span>
                   </button>
                 ))}

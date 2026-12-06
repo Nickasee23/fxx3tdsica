@@ -72,28 +72,37 @@ export async function api(path, opts = {}) {
 
 const KV_MAX = 24 * 1024 * 1024; // файлы из админки хранятся в Workers KV (лимит значения 25 МиБ)
 
-/** Сжатие фото в браузере перед загрузкой: до 2560 px по длинной стороне, WebP (или JPEG), ~0.85 */
-export async function compressImage(file, { max = 2560, quality = 0.85 } = {}) {
+/** Сжатие фото в браузере перед загрузкой: до 2560 px по длинной стороне, WebP (или JPEG), ~0.85.
+ *  maxBytes — жёсткий предел результата (для плиток 600 КБ): качество и размер снижаются, пока не уложится. */
+export async function compressImage(file, { max = 2560, quality = 0.85, maxBytes = 0 } = {}) {
   if (!/^image\/(jpeg|png|webp|heic|heif|bmp)$/i.test(file.type)) return file; // SVG/GIF — как есть
   let bmp;
   try { bmp = await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch { return file; }
-  const k = Math.min(1, max / Math.max(bmp.width, bmp.height));
-  const w = Math.round(bmp.width * k), h = Math.round(bmp.height * k);
-  const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-  cv.getContext('2d').drawImage(bmp, 0, 0, w, h);
-  bmp.close?.();
-  const toBlob = (type) => new Promise((res) => cv.toBlob(res, type, quality));
+  const draw = (m) => {
+    const k = Math.min(1, m / Math.max(bmp.width, bmp.height));
+    const cv = document.createElement('canvas'); cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+    cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+    return { cv, k };
+  };
+  let { cv, k } = draw(max), q = quality;
+  const toBlob = (type) => new Promise((res) => cv.toBlob(res, type, q));
   let blob = await toBlob('image/webp');
   if (!blob || blob.type !== 'image/webp') blob = await toBlob('image/jpeg');
-  if (!blob || (blob.size >= file.size && k === 1)) return file;
+  for (let i = 0; maxBytes && blob && blob.size > maxBytes && i < 6; i++) { // укладываемся в предел: сначала качество, потом размер
+    if (q > 0.55) q -= 0.1; else { ({ cv, k } = draw(Math.round(Math.max(bmp.width, bmp.height) * k * 0.8))); }
+    blob = await toBlob(blob.type);
+  }
+  bmp.close?.();
+  if (!blob || (!maxBytes && blob.size >= file.size && k === 1)) return file;
+  if (maxBytes && blob.size > maxBytes) throw new Error(`Картинка слишком тяжёлая даже после сжатия (${Math.round(blob.size / 1024)} КБ, нужно до ${Math.round(maxBytes / 1024)} КБ). Выберите менее детальное изображение.`);
   const ext = blob.type === 'image/webp' ? '.webp' : '.jpg';
   return new File([blob], file.name.replace(/\.[^.]+$/, '') + ext, { type: blob.type });
 }
 
 /** Загрузка файла в медиатеку (KV). Фото сжимаются в браузере; видео и файлы больше 24 МБ — ссылкой на Яндекс Диск */
-export async function uploadFile(file, { section = null, visibility = 'private', onProgress } = {}) {
+export async function uploadFile(file, { section = null, visibility = 'private', onProgress, compress } = {}) {
   onProgress?.(0.05);
-  if (file.type.startsWith('image/')) file = await compressImage(file);
+  if (file.type.startsWith('image/')) file = await compressImage(file, compress);
   if (file.size > KV_MAX) throw new Error(`Файл ${(file.size / 2 ** 20).toFixed(0)} МБ — больше 24 МБ. Выложите его на Яндекс Диск и добавьте публичной ссылкой.`);
   const mime = file.type || 'application/octet-stream';
   onProgress?.(0.2);

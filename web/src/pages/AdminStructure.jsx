@@ -6,7 +6,7 @@ import { useApp } from '../app.jsx';
 import { Header, Card, Btn, Field, Loading, ErrorBox, Empty, Icon, Badge, Modal, FileUpload, toast, navigate, useAsync } from '../ui.jsx';
 import { IconPicker } from '../lib/iconpicker.jsx';
 import { NodeBlocks } from './Nodes.jsx';
-import { metroTiles } from './Metro.jsx';
+import { useTiles } from '../lib/registry.js';
 
 const ST = { draft: ['Черновик', 'gray'], published: ['Опубликован', 'green'], hidden: ['Скрыт', 'orange'], archived: ['В архиве', 'gray'] };
 const BLOCKS = [['menu', 'Меню подразделов'], ['text', 'Текстовая страница'], ['files', 'Файловая библиотека'], ['lessons', 'Каталог уроков'], ['videos', 'Видео'], ['memos', 'Памятки'], ['tests', 'Тесты'], ['links', 'Ссылки']];
@@ -16,6 +16,7 @@ const uid = () => Math.random().toString(36).slice(2, 9);
 
 export function AdminStructure() {
   const { settings, query } = useApp();
+  const metroT = useTiles('metro'), footT = useTiles('football');
   const r = useAsync(() => api('/api/admin/nodes'), []);
   const [edit, setEdit] = useState(null), [open, setOpen] = useState({ metro: true, football: true, root: true });
   useEffect(() => { if (query.node && r.data) { const n = r.data.nodes.find((x) => x.id === Number(query.node)); if (n) setEdit(n); } }, [r.data]);
@@ -49,7 +50,7 @@ export function AdminStructure() {
             {k !== 'admin' && <button class="icon-btn" title="Подраздел" aria-label="Создать подраздел" onClick={() => setEdit({ parent: k, status: 'draft', blocks: [{ id: uid(), type: 'text', title: '', md: '' }], labels: [], roles: [], user_ids: [] })}>＋</button>}</div>
           {open[k] && <>
             {k === 'admin' ? ADMIN_PAGES.map((p) => <div class="tree-row sub" key={p} style="padding-left:44px"><span class="muted">▫</span> {p}</div>)
-              : (k === 'metro' ? metroTiles(settings) : settings.tiles?.football || []).map((t) => <div class="tree-row sub" key={t.id} style="padding-left:44px"><Icon name={t.icon || 'info'} size={16} /> <span class="grow">{t.title}</span>{t.visible === false && <Badge tone="gray">скрыта</Badge>}<a class="small" href="#/admin/design">плитка в «Оформлении»</a></div>)}
+              : (k === 'metro' ? metroT : footT).map((t) => <div class="tree-row sub" key={t.id} style="padding-left:44px"><Icon name={t.icon || 'info'} size={16} /> <span class="grow">{t.title}</span>{t.visible === false && <Badge tone="gray">скрыта</Badge>}<a class="small" href="#/admin/registry">плитка в «Оформлении»</a></div>)}
             {kids(k).map((n) => <Row key={n.id} n={n} depth={1} />)}
           </>}
         </div>)}

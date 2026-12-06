@@ -5,35 +5,17 @@ import { useApp, can } from '../app.jsx';
 import { NodeTiles } from './Nodes.jsx';
 import { DocChangesStrip } from './DocChanges.jsx';
 import { RepeatTeaser } from './RepeatTeaser.jsx';
+import { useTiles, openTile } from '../lib/registry.js';
 import { TestCatalog } from '../lib/testcatalog.jsx';
 import { FeedbackButton } from '../lib/feedback.jsx';
 import { HolidayScene } from '../lib/holiday.jsx';
 import { Tiles, navigate, Header, Card, Btn, Field, useAsync, Loading, ErrorBox, Empty, Markdown, Badge, StatusBadge, VideoPlayer, Icon, toast, Toc, ActiveFilters, DIFF, SectionBg } from '../ui.jsx';
 
 // ===== Главная метро: крупные стеклянные плитки + блоки владельца (видео, аудио, факт) =====
-// Новые плитки t22 добавляются к сохранённым владельцем (их порядок, подписи и видимость меняются в «Оформлении»)
-export const METRO_NEW_TILES = [
-  { id: 'shifts', title: 'Расчёт смен', icon: 'calendar', caption: 'Сколько и когда я работал' },
-  { id: 'pay', title: 'Расчёт зарплаты', icon: 'cash', caption: 'Из чего сложилась сумма' },
-  { id: 'explain', title: 'Разъяснения смен', icon: 'route', caption: 'План рабочего дня по коду' },
-  { id: 'schedule', title: 'Схема и расписание', icon: 'train', caption: 'Поезда на линии и табло станций' },
-  // ТЗ 06.12.2026: рабочие и пустые разделы (у каждого свой адрес; плитка сама по себе прав на данные коллег не даёт)
-  { id: 'cabinet', title: 'Личный кабинет машиниста', icon: 'user', caption: 'Мои данные, статистика, квартал' },
-  { id: 'extra', title: 'Дополнительная смена', icon: 'calendar', caption: 'Сколько добавит выход в выходной' },
-  { id: 'about', title: 'О метрополитене', icon: 'info', caption: 'Линия, станции, подвижной состав' },
-  { id: 'safety', title: 'Охрана труда и первая помощь', icon: 'shield2', caption: 'Материалы по категориям' },
-  { id: 'section/dispatcher', title: 'Нарядчик', icon: 'list' },
-  { id: 'section/union', title: 'Профсоюз', icon: 'users' },
-  { id: 'section/senior', title: 'Старший машинист', icon: 'star' },
-  { id: 'section/instructor', title: 'Машинист-инструктор', icon: 'book' },
-  { id: 'section/contacts', title: 'Контакты и общение', icon: 'chat' },
-];
-export const metroTiles = (settings, user) => {
-  const saved = settings.tiles?.metro || [];
-  return [...saved, ...METRO_NEW_TILES.filter((t) => !saved.some((s) => s.id === t.id))];
-};
+// Плитки берутся из единого реестра (Администрирование → Плитки и разделы): названия, подписи, значки, картинки, порядок, видимость, доступ.
 export function MetroHome() {
-  const { settings, user } = useApp();
+  const { settings } = useApp();
+  const tiles = useTiles('metro');
   const site = settings.site || {};
   const blocks = (settings.metro_blocks || []).filter((b) => b.enabled !== false);
   return (
@@ -44,7 +26,7 @@ export function MetroHome() {
         <HolidayScene settings={settings} section="metro" />
         <InstrFindBox />
         <RepeatTeaser />
-        <Tiles tiles={metroTiles(settings, user)} layout={site.tile_layout || 'grid'} size={site.tile_size || 'l'} onOpen={(t) => navigate('/metro/' + t.id)} />
+        <Tiles tiles={tiles} layout={site.tile_layout || 'grid'} size={site.tile_size || 'l'} onOpen={openTile} />
         <NodeTiles parent="metro" layout={site.tile_layout || 'grid'} size={site.tile_size || 'l'} />
         <DocChangesStrip />
         {blocks.length > 0 && <div class="blocks">{blocks.map((b) => <MetroBlock key={b.id} b={b} />)}</div>}

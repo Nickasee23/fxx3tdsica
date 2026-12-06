@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { api, mediaUrl, downloadBlob } from '../api.js';
 import { useApp } from '../app.jsx';
 import { Tiles, SectionBg, navigate, Header, Card, Btn, useAsync, Loading, ErrorBox, Empty, Markdown, Badge, SampleBadge, VideoPlayer, fmtDate, toast, ROLE_FB, DIFF, MediaImg, Cover, VideoCover, Icon } from '../ui.jsx';
+import { useTiles } from '../lib/registry.js';
 import { NodeTiles } from './Nodes.jsx';
 import { HolidayScene } from '../lib/holiday.jsx';
 import { FootballHub, MatchWeather, TeamCard, Forecast, Ready, MyShift, Handbook } from './FootballMore.jsx';
@@ -26,6 +27,7 @@ const posH = (query) => (query.pos ? `?pos=${query.pos}` : '');
 
 export function MatchPage({ id, tab }) {
   const { settings, query } = useApp();
+  const regT = useTiles('football'); // плитки матча — из единого реестра (названия, подписи, значки, порядок, видимость)
   const r = useAsync(() => api(`/api/football/matches/${id}${posQ(query)}`), [id, query.pos]);
   if (r.loading) return <Loading />;
   if (r.error) return <div class="container"><Header title="Матч" back="/volunteer/football/matches" /><ErrorBox error={r.error} /></div>;
@@ -34,9 +36,8 @@ export function MatchPage({ id, tab }) {
   const go = (t) => navigate(`${base}/${t}${posH(query)}`);
   // плитки матча (A47): общие из «Оформления» + новые (прогноз, справочник, моя смена, готовность); владелец меняет подписи/порядок/видимость в «Оформлении матча»
   const lead = d.supervisor || ['teamlead', 'supervisor', 'manager'].includes(d.assignment?.role);
-  const EXTRA = [{ id: 'forecast', title: 'Прогноз', icon: 'chart' }, { id: 'handbook', title: 'Справочник позиции', icon: 'book' }, { id: 'myshift', title: 'Моя смена на Арене', icon: 'pin' }, { id: 'ready', title: 'Готовность', icon: 'check' }];
   const mt = d.match.meta?.tiles || {};
-  const tiles = [...(settings.tiles?.football || []), ...EXTRA.filter((x) => !(settings.tiles?.football || []).some((t) => t.id === x.id))]
+  const tiles = regT.map((t) => ({ ...t, id: t.key }))
     .filter((t) => (t.id !== 'results' || d.supervisor) && (t.id !== 'ready' || lead) && mt[t.id]?.hidden !== true)
     .map((t, i) => ({ ...t, title: mt[t.id]?.title || t.title, _s: mt[t.id]?.sort ?? i, ...(mt[t.id]?.accent ? { icon_bg: mt[t.id].accent } : {}) }))
     .sort((a, b) => a._s - b._s);

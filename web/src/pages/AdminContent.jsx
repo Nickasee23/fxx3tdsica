@@ -83,18 +83,8 @@ export function AdminDesign() {
               <Field label="Размер плиток"><select value={S.tile_size} onChange={(e) => set({ tile_size: e.target.value })}><option value="l">Крупные</option><option value="m">Средние</option><option value="s">Компактные</option></select></Field>
               <Field label="Расположение"><select value={S.tile_layout} onChange={(e) => set({ tile_layout: e.target.value })}><option value="grid">Сетка</option><option value="list">Список</option></select></Field>
             </div>
-            <div class="tabs">{Object.keys(SECT).map((s) => <button key={s} class={sect === s ? 'active' : ''} onClick={() => setSect(s)}>{SECT[s]}</button>)}</div>
-            <p class="muted small">Перетаскивайте плитки за значок <Icon name="grip" size={14} />, чтобы поменять порядок.</p>
-            {(T[sect] || []).map((t, i) => (
-              <div class={`tile-edit ${drag === i ? 'dragging' : ''}`} key={t.id} draggable onDragStart={() => setDrag(i)} onDragOver={(e) => e.preventDefault()} onDrop={() => dropTile(i)}>
-                <div class="row"><span class="grip" title="Перетащить"><Icon name="grip" size={18} /></span>
-                  <input value={t.title} onInput={(e) => updTile(i, { title: e.target.value })} class="grow" aria-label="Название" />
-                  <select value={t.icon} onChange={(e) => updTile(i, { icon: e.target.value })} aria-label="Значок">{ICONS.map((x) => <option key={x}>{x}</option>)}</select>
-                  <label class="small"><input type="checkbox" checked={t.visible !== false} onChange={(e) => updTile(i, { visible: e.target.checked })} /> видна</label></div>
-                <input value={t.caption || ''} placeholder="Подпись под названием (необязательно)" onInput={(e) => updTile(i, { caption: e.target.value })} />
-                <label class="small"><input type="checkbox" checked={!!t.use_image} disabled={!t.image} onChange={(e) => updTile(i, { use_image: e.target.checked })} /> Показывать картинку вместо цветного значка {!t.image && <span class="muted">(сначала выберите картинку)</span>}</label>
-                <ImagePicker label="Картинка плитки (необязательно; по умолчанию — значок)" value={t.image} onChange={(id) => updTile(i, { image: id, use_image: !!id })} />
-              </div>))}
+            <p class="muted small">Названия, подписи, значки, картинки, порядок, доступ, а также добавление и удаление плиток всех разделов (главная, «Метрополитен», «Волонтёрство», плитки матча, администрирование) теперь в отдельном разделе.</p>
+            <a class="btn" href="#/admin/registry">Открыть «Плитки и разделы» →</a>
           </Card>}
           {tab === 'blocks' && <Card>
             <p class="muted small">Блоки под плитками на главной «Метрополитен»: видео, аудио или интересный факт. Порядок — сверху вниз.</p>

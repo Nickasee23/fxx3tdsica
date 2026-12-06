@@ -2,6 +2,7 @@ import { useEffect, useState, useCallback, useRef } from 'preact/hooks';
 import { api, mediaUrl, uploadFile, registerYadisk } from './api.js';
 import { bgSrc } from './lib/bgsrc.js';
 import { TrainIcon } from './lib/trains.jsx';
+import { tx } from './lib/texts.js';
 
 export const TZ = 'Asia/Yekaterinburg';
 export const fmtDate = (iso, opts = { dateStyle: 'medium', timeStyle: 'short' }) => (iso ? new Intl.DateTimeFormat('ru-RU', { timeZone: TZ, ...opts }).format(new Date(iso)) : '—');
@@ -257,7 +258,7 @@ export function Header({ title, back, right }) {
   return (
     <div class="subhead">
       {back && <button class="icon-btn" onClick={() => (typeof back === 'string' ? navigate(back) : history.back())} aria-label="Назад"><Icon name="back" /></button>}
-      <h1>{title}</h1>
+      <h1>{typeof title === 'string' ? tx(typeof window !== 'undefined' ? window.__ucSettings : null, 'h:' + title, title) : title}</h1>
       <div class="grow" />
       {right}
     </div>
@@ -444,6 +445,8 @@ export function YadiskButton({ section, onDone }) {
 }
 
 /** Выбор изображения: загрузить новое или взять из медиатеки */
+// Для плиток (section='tiles'): сжатие до 1024 px и 600 КБ в браузере, сервер принимает не больше 1 МБ; файл хранится в медиатеке (KV), как остальные картинки сайта.
+const TILE_LIMITS = { max: 1024, quality: 0.8, maxBytes: 600 * 1024 };
 export function ImagePicker({ value, onChange, section = 'design', label = 'Изображение' }) {
   const [busy, setBusy] = useState(false);
   const [lib, setLib] = useState(null);
@@ -452,7 +455,7 @@ export function ImagePicker({ value, onChange, section = 'design', label = 'Из
   const pick = async (e) => {
     const f = e.target.files[0]; if (!f) return;
     setBusy(true);
-    try { const m = await uploadFile(f, { section, visibility: section === 'design' ? 'public' : 'private' }); onChange(m.id); toast('Изображение загружено'); }
+    try { const m = await uploadFile(f, { section, visibility: section === 'design' || section === 'tiles' ? 'public' : 'private', compress: section === 'tiles' ? TILE_LIMITS : undefined }); onChange(m.id); toast('Изображение загружено'); }
     catch (err) { toast(err.message, 'err'); } finally { setBusy(false); e.target.value = ''; }
   };
   return (

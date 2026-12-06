@@ -1,4 +1,5 @@
 import { mediaHref } from './media.js';
+import { validateSetting, OWNER_ONLY_SETTINGS } from './settings-validate.js';
 import { cached, jsonEtag, bumpVersion } from './cache.js';
 import { Hono } from 'hono';
 import { validateHolidays as holidayConflicts } from '../../web/src/lib/holiday-core.js';
@@ -37,11 +38,11 @@ export const settingsPublic = new Hono();
 settingsPublic.get('/', async (c) => jsonEtag(c, await cached(c, 'settings', async () => { const s = await readSettings(c); if (s.site) delete s.site.photo_credits; for (const k of PRIVATE_KEYS) delete s[k]; return s; }), { maxAge: 30 }));
 
 export const SETTING_KEYS = ['barank_notes', 'site', 'images', 'tiles', 'metro_blocks', 'photo_library', 'holidays', 'review',
-  'home', 'texts', 'favicon', 'search', 'pay', 'work_calendar', 'shift_types', 'forecast', 'loyalty', 'fb_tabs', 'wallpapers', 'nav', 'music', 'layouts', 'metro_about', 'metro_safety'];
+  'home', 'texts', 'favicon', 'search', 'pay', 'work_calendar', 'shift_types', 'forecast', 'loyalty', 'fb_tabs', 'wallpapers', 'nav', 'music', 'layouts', 'metro_about', 'metro_safety', 'footer', 'pay_params'];
 // закрытые ключи: не отдаются в публичных настройках (у них свои эндпоинты с проверкой прав)
 export const PRIVATE_KEYS = ['pay', 'loyalty', 'photo_library', 'metro_about', 'metro_safety', 'barank_notes']; // справочники метро — только после входа (GET /api/metro/info/:key)
 // поля с медиа в новых настройках: *_media_id → *_url (публичные ссылки)
-const MEDIA_KEYS = ['home', 'favicon', 'wallpapers', 'nav', 'music'];
+const MEDIA_KEYS = ['home', 'favicon', 'wallpapers', 'nav', 'music', 'metro_about'];
 const mediaFieldIds = (v, out = []) => { if (Array.isArray(v)) v.forEach((x) => mediaFieldIds(x, out)); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (/(^|_)media_id$/.test(k) && Number(x) > 0) out.push(Number(x)); else if (x && typeof x === 'object') mediaFieldIds(x, out); } return out; };
 const mediaFieldUrls = (v, url) => { if (Array.isArray(v)) v.forEach((x) => mediaFieldUrls(x, url)); else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) { if (/(^|_)media_id$/.test(k)) v[k.replace(/media_id$/, 'url')] = url(x); else if (x && typeof x === 'object') mediaFieldUrls(x, url); } };
 export async function readSettings(c) {
@@ -83,7 +84,8 @@ adminRoutes.put('/settings/:key', requirePerm('admin.design'), async (c) => {
   const key = c.req.param('key');
   if (!SETTING_KEYS.includes(key)) return c.json({ error: 'Неизвестная настройка' }, 400);
   const value = await c.req.json();
-  if (key === 'work_calendar' && !c.get('user')?.is_owner) return c.json({ error: 'Праздничные даты меняет только главный администратор' }, 403);
+  if (OWNER_ONLY_SETTINGS.includes(key) && !c.get('user')?.is_owner) return c.json({ error: key === 'pay_params' ? 'Параметры расчёта зарплаты меняет только главный администратор' : 'Праздничные даты меняет только главный администратор' }, 403);
+  { const bad = validateSetting(key, value); if (bad) return c.json({ error: bad }, 400); }
   if (key === 'holidays') { const err = holidayConflicts(value); if (err) return c.json({ error: err }, 400); }
   if (key === 'images' || key === 'tiles' || key === 'metro_blocks' || key === 'holidays') await makeReferencedPublic(c.env, key === 'holidays' ? (value.themes || []).map((t) => t.images || {}) : value);
   if (MEDIA_KEYS.includes(key) || key === 'holidays') { const ids = mediaFieldIds(value); if (ids.length) await makeReferencedPublic(c.env, ids); }
@@ -106,7 +108,7 @@ adminRoutes.get('/settings/:key/history', requirePerm('admin.design'), async (c)
 });
 adminRoutes.post('/settings/:key/restore/:id', requirePerm('admin.design'), async (c) => {
   const key = c.req.param('key');
-  if (key === 'work_calendar' && !c.get('user')?.is_owner) return c.json({ error: 'Праздничные даты меняет только главный администратор' }, 403);
+  if (OWNER_ONLY_SETTINGS.includes(key) && !c.get('user')?.is_owner) return c.json({ error: 'Эту настройку меняет только главный администратор' }, 403);
   if (!SETTING_KEYS.includes(key)) return c.json({ error: 'Неизвестная настройка' }, 400);
   const h = await c.env.DB.prepare('SELECT value FROM settings_history WHERE id=? AND key=?').bind(Number(c.req.param('id')), key).first();
   if (!h) return c.json({ error: 'Версия не найдена' }, 404);

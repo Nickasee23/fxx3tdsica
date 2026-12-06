@@ -1,49 +1,19 @@
 import { useState } from 'preact/hooks';
 import { api } from '../api.js';
 import { useApp, can } from '../app.jsx';
+import { useTiles, openTile } from '../lib/registry.js';
 import { Pager, Header, Card, Btn, Field, Modal, useAsync, Loading, ErrorBox, Empty, Tiles, Icon, ICONS, ImagePicker, FileUpload, YadiskButton, MediaImg, fmtDate, toast, toEkbInput, fromEkbInput, StatusBadge, Badge, navigate } from '../ui.jsx';
 
 export function AdminHome() {
   const { user } = useApp();
   const pr = useAsync(() => (user.is_owner ? api('/api/admin/password-requests/count') : Promise.resolve(null)), []);
   const prN = pr.data?.open || 0;
-  // ТЗ стр. 8: три раздела — Сайт, Метро, Футбол (старые адреса страниц не меняются)
-  const groups = [
-    ['Сайт', [
-      ['users', 'Пользователи и доступ', 'users', can(user, 'admin.users') || can(user, 'football.assign')],
-      ['roles', 'Роли и права', 'shield', can(user, 'admin.users')],
-      ['password-requests', prN ? `Запросы на восстановление (${prN})` : 'Запросы на восстановление', 'shield', !!user.is_owner],
-      ['site', 'Название, главная, вход, значок', 'home', can(user, 'admin.design')],
-      ['design', 'Оформление', 'image', can(user, 'admin.design')],
-      ['holidays', 'Праздничные темы', 'spark', can(user, 'admin.design')],
-      ['music', 'Музыка', 'volume', can(user, 'admin.design')],
-      ['structure', 'Структура сайта', 'tree', can(user, 'site.structure') || can(user, 'admin.design')],
-      ['media', 'Медиатека', 'image', can(user, 'admin.media')],
-      ['results', 'Результаты и отчёты', 'chart', can(user, 'metro.results') || can(user, 'football.results')],
-      ['feedback', 'Сообщения о неточностях', 'msg', can(user, 'metro.edit') || can(user, 'football.edit')],
-      ['ai', 'ИИ-помощник', 'spark', can(user, 'ai.use')],
-      ['help', 'Короткие инструкции', 'info', true],
-    ]],
-    ['Метро', [
-      ['metro', 'Инструкции и материалы', 'train', can(user, 'metro.edit')],
-      ['metro/synonyms', 'Поиск инструкций: синонимы', 'search', can(user, 'metro.edit')],
-      ['metro/changes', 'Изменения инструкций', 'history', can(user, 'metro.edit')],
-      ['topics', 'Темы, связи и покрытие', 'folder', can(user, 'metro.edit')],
-      ['metro/tests', 'Тесты', 'check', can(user, 'metro.edit')],
-      ['metro/repeat', 'Повторение дня', 'calendar', can(user, 'metro.edit')],
-      ['metro/shifts', 'Справочник смен, переходы, разъяснения', 'calendar', can(user, 'metro.edit')],
-      ['metro/shifts?tab=import', 'Исходные фото и «баранки»', 'image', can(user, 'metro.edit')],
-      ['metro/pay', 'Табель и параметры расчёта', 'cash', can(user, 'pay.view') || can(user, 'metro.edit')],
-      ['metro/schedule', 'Расписание: версии, сверка, тип дня', 'train', can(user, 'metro.edit')],
-    ]],
-    ['Футбол', [
-      ['football', 'Матчи, позиции, команды, волонтёры', 'stadium', can(user, 'football.edit') || can(user, 'football.assign')],
-      ['football/loyalty', 'Система лояльности', 'trophy', can(user, 'football.edit') || can(user, 'loyalty.manage')],
-      ['football/handbook', 'База данных тимлидеров', 'users', can(user, 'football.edit') || can(user, 'football.handbook')],
-    ]],
-  ].map(([g, list]) => [g, list.filter((x) => x[3]).map(([id, title, icon]) => ({ id, title, icon, visible: true }))]).filter(([, l]) => l.length);
+  // Плитки администрирования — из единого реестра (названия, подписи, значки, порядок, видимость); права на каждую — как раньше
+  const all = useTiles('admin');
+  const groups = ['Сайт', 'Метро', 'Футбол', 'Другое'].map((g) => [g, all.filter((t) => (t.sub || (t.custom ? 'Другое' : 'Сайт')) === g)
+    .map((t) => ({ ...t, id: t.key, title: t.key === 'password-requests' && prN ? `${t.title} (${prN})` : t.title, visible: true }))]).filter(([, l]) => l.length);
   return <div class="container"><Header title="Администрирование" back="/" />
-    {groups.map(([g, tiles]) => <section key={g} class="admin-group"><h2 class="admin-group-h">{g}</h2><Tiles tiles={tiles} onOpen={(t) => navigate('/admin/' + t.id)} /></section>)}
+    {groups.map(([g, tiles]) => <section key={g} class="admin-group"><h2 class="admin-group-h">{g}</h2><Tiles tiles={tiles} onOpen={(t) => (t.custom ? openTile(t) : navigate('/admin/' + t.id))} /></section>)}
     {(can(user, 'metro.review') || can(user, 'football.review')) && <p><a class="btn btn-secondary" href="#/review">Проверка ответов</a></p>}</div>;
 }
 

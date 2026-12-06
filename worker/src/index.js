@@ -11,6 +11,7 @@ import { reportRoutes } from './reports.js';
 import { aiRoutes } from './ai.js';
 import { widgetRoutes } from './widgets.js';
 import { nodeRoutes, nodeAdminRoutes } from './nodes.js';
+import { registryRoutes, registryAdmin } from './registry.js';
 import { metroWork, metroWorkAdmin } from './metrowork.js';
 import { schedule, scheduleAdmin } from './schedule.js';
 import { cronWorkCalendars } from './normcal.js';
@@ -46,6 +47,8 @@ app.get('/api/health', (c) => c.json({ ok: true }));
 app.route('/api/auth', authRoutes);
 app.route('/api/settings', settingsPublic);
 app.route('/api/admin/nodes', nodeAdminRoutes);
+app.route('/api/admin/registry', registryAdmin); // единый реестр плиток и разделов (правки владельца)
+app.route('/api/registry', registryRoutes);
 app.route('/api/admin', adminRoutes);
 app.route('/api/nodes', nodeRoutes);
 app.route('/api/media', mediaRoutes);
