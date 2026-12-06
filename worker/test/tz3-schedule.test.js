@@ -18,7 +18,7 @@ describe('данные v3', () => {
       expect(got, `${tr} ${st}`).toEqual(exp);
     }
     expect(data.disputed.some((d) => d.day === 'weekday' && d.station === 'dinamo' && d.kind === 'fixed')).toBe(true);
-    expect(data.disputed.some((d) => d.day === 'weekday' && d.station === 'uralskaya' && d.kind === 'conflict')).toBe(true);
+    expect(data.disputed.some((d) => d.day === 'weekday' && d.station === 'uralskaya')).toBe(false); // подтверждено владельцем 06.12: Уральская I 18:15 верно
   });
   it('модель маршрутов без замечаний автосверки (будни: все заходы в депо по ГПД; выходные: вся последовательность оборотов)', () => {
     expect(j.report.autocheck.weekday).toEqual([]);
